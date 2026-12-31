@@ -20,7 +20,7 @@ const refold = () => { St.state = S.fold([...St.acts.values()]); };
 const lamport = () => { let m = 0; St.acts.forEach(a => { if (a.l > m) m = a.l; }); return m + 1; };
 function keep() {
   if (!St.gid) return;
-  const s = St.state; St.games[St.gid] = { id: St.gid, name: s ? s.name : '戰局', at: Date.now(), nats: s ? s.order.map(i => s.N[i].name) : [], y: s ? s.year : 0, over: !!(s && s.over) };
+  const s = St.state; St.games[St.gid] = { id: St.gid, name: s ? s.name : '戰局', at: Date.now(), nats: s ? s.order.map(i => s.N[i].name) : [], y: s ? s.year : 0, over: !!(s && s.over), room: St.room || undefined };
   LS.set('games', Object.values(St.games).filter(g => LS.get('g.' + g.id) || g.id === St.gid).sort((a, b) => b.at - a.at).slice(0, 8));
   LS.set('g.' + St.gid, { acts: [...St.acts.values()], own: St.own.slice(St.saved || 0), room: St.room || undefined }); LS.set('last', St.gid);
 }
@@ -49,14 +49,18 @@ function dial() {
 }
 function merge(l) {
   let add = 0; l.forEach(a => { if (!St.acts.has(a.id)) { St.acts.set(a.id, a); add++; } }); if (!add) return; const was = St.state; refold();
-  if (St.wait && St.state) { const n = l.concat([...St.acts.values()]).find(a => a.t === 'new'), old = St.gid; St.gid = (n && n.d && typeof n.d.id === 'string' && /^g[a-z0-9]{6,24}$/.test(n.d.id)) ? n.d.id : old; St.wait = 0; delete St.games[old]; renum(); keep(); emit('open'); return; }
+  if (St.wait && St.state) { const n = l.concat([...St.acts.values()]).find(a => a.t === 'new'), old = St.gid; St.gid = (n && n.d && typeof n.d.id === 'string' && /^g[a-z0-9]{6,24}$/.test(n.d.id)) ? n.d.id : old; St.wait = 0; delete St.games[old];
+    /* 這台裝置以前玩過這一局：兩邊的動作合起來，還沒傳出去的才不會被蓋掉 */
+    const c = LS.get('g.' + St.gid), n0 = St.acts.size; if (c && Array.isArray(c.acts)) c.acts.forEach(a => { if (a && a.id && !St.acts.has(a.id)) St.acts.set(a.id, a); }); if (St.acts.size > n0) { refold(); if (St.net) St.net.hi(1); }
+    renum(); keep(); emit('open'); return; }
   if (St.state) keep(); emit(was ? 'remote' : 'open');
 }
 /* 把目前這局開成房間 */
 function share() { if (!St.gid || !S.Net || !S.Net.can()) return null; if (!St.room) { St.room = S.Net.fresh(); keep(); tag(); dial(); emit('link'); } return St.room; }
 function join(code) {
   code = S.Net ? S.Net.good(code) : ''; if (code.length !== S.Net.LEN || !S.Net.can()) return false; if (St.room === code) return true;
-  const g = Object.values(St.games).find(x => x.room === code); if (g && LS.get('g.' + g.id)) { open(g.id); return true; }
+  /* 這台裝置有存檔就先打開它，不必等網路 */
+  const g = Object.values(St.games).find(x => (LS.get('g.' + x.id) || {}).room === code); if (g) { open(g.id); return true; }
   St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = 'r' + code; St.room = code; St.acts = new Map(); St.own = []; St.saved = 0; St.seq = 0; St.state = null; St.wait = Date.now(); tag(); dial(); emit('open'); return true;
 }
 /* 只離開房間，這局留在這台裝置 */
