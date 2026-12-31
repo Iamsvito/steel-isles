@@ -2,7 +2,7 @@
 const { Broker, device, sig, same, next, wait } = require('./devices');
 (async () => {
   let ok = true; const check = (n, v) => { console.log((v ? '✓ ' : '✗ ') + n); ok = ok && v; };
-  const U = ['ws://a', 'ws://b'], [A, B] = U.map(u => new Broker(u));
+  const U = ['ws://a', 'ws://demo@b'], A = new Broker('ws://a'), B = new Broker('ws://b', 'demo');
   const a = device('甲', U); a.St.create({ name: '測試局', len: 'blitz', seed: 3, nats: ['red', 'blue', 'white'].map((id, i) => ({ id, name: '甲乙丙'[i], trait: 'land' })) }); const code = a.St.share(); check('開房 ' + code, /^[A-Z2-9]{6}$/.test(code)); await wait(900);
   const b = device('乙', U, { hash: '#' + code }), c = device('丙', U, { old: true }); c.St.join(code.toLowerCase()); check('連結和房號都能加入，舊手機也行', await same([a, b, c]));
   next(b); c.St.push('cnt', { n: 'red', k: 'army', v: 9 }); a.St.push('cnt', { n: 'blue', k: 'army', v: 7 }); check('同時按也一致', await same([a, b, c]) && a.St.state.N.red.army === 9 && a.St.state.N.blue.army === 7);

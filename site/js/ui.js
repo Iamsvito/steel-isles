@@ -433,7 +433,7 @@ function roomSheet(s, close) {
   if (!St.room) return `${close}<h2>找朋友一起玩</h2><p>開一個房間，朋友用手機掃 QR 碼或打開連結就能一起操作，不用註冊。沒有房主，誰先離開、誰的手機鎖了螢幕都沒關係，回來會自動補上。</p>${btn('share', null, '開房間', 'go full')}<p class="hint">同步要經過公用的訊息伺服器（EMQX、HiveMQ、Eclipse、Coreflux）。內容用房號加密，但拿到房號的人都能操作，所以只傳給一起玩的人。</p>`;
   const N = St.net, on = N && N.on(), l = N ? [...N.peers.values()] : [], nmz = i => s && s.N[i] ? who(s, i) : '總部';
   return `${close}<h2>房間 ${St.room}</h2>${qr(roomURL())}<p class="center">掃這個 QR 碼，或在首頁輸入房號</p><div class="r wrap mid">${btn('copy', 'room', '複製連結', 'go')}${navigator.share ? btn('sendroom', null, '傳給朋友', 'bt') : ''}</div>
-  <p class="lab">${on ? `現在有 ${l.length + 1} 台裝置在線` : '正在連線，連上就會自動同步'}</p><ul class="peers"><li>${nmz(U.me)}<small>這台</small></li>${map(l, p => `<li>${nmz(p.n)}</li>`)}</ul>${!on && N && Date.now() - N.t0 > 15000 ? '<p class="warn">一直連不上的話，可能是學校或公司的網路擋住了，換成手機網路試試。動作都存在這台裝置，連上就會補傳。</p>' : ''}
+  <p class="lab">${on ? `現在有 ${l.length + 1} 台裝置在線` : '正在連線，連上就會自動同步'}</p><ul class="peers"><li>${nmz(U.me)}<small>這台</small></li>${map(l, p => `<li>${nmz(p.n)}</li>`)}</ul>${on ? `<p class="hint">目前走 ${N.links.filter(x => x.ok).map(x => x.name).join('、')} 連線。</p>` : ''}${!on && N && Date.now() - N.t0 > 15000 ? '<p class="warn">一直連不上的話，可能是學校或公司的網路擋住了，換成手機網路試試。動作都存在這台裝置，連上就會補傳。</p>' : ''}
   ${btn('unshare', null, '離開房間，這局留在這台裝置', 'tx')}`;
 }
 function waiting() {

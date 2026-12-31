@@ -5,11 +5,11 @@ const fs = require('fs'), vm = require('vm'), { SITE } = require('./lib'), wait 
 const enc = new TextEncoder(), dec = new TextDecoder(), servers = {};
 const wrap = (h, b) => { const l = []; let n = b.length; do { let v = n % 128; n = Math.floor(n / 128); if (n) v |= 128; l.push(v); } while (n); return Uint8Array.from([h, ...l, ...b]); };
 class Broker {
-  constructor(url) { this.url = url; this.keep = new Map(); this.on = new Set(); this.up = true; servers[url] = this; this.bytes = 0; }
+  constructor(url, user) { this.url = url; this.user = user; this.keep = new Map(); this.on = new Set(); this.up = true; servers[url] = this; this.bytes = 0; }
   stop(wipe) { this.up = false; [...this.on].forEach(c => c.kick()); if (wipe) this.keep.clear(); } start() { this.up = true; }
   got(c, m) {
     let i = 1, n = 0, k = 1, v; do { v = m[i++]; n += (v & 127) * k; k *= 128; } while (v & 128); const b = m.subarray(i, i + n), t = m[0] >> 4, topic = at => dec.decode(b.subarray(at + 2, at + 2 + (b[at] << 8 | b[at + 1])));
-    if (t === 1) c.give(wrap(0x20, [0, 0])); if (t === 12) c.give(Uint8Array.from([0xd0, 0])); if (t === 14) c.close();
+    if (t === 1) { let i = 10; const next = () => { const n = b[i] << 8 | b[i + 1], v = dec.decode(b.subarray(i + 2, i + 2 + n)); i += 2 + n; return v; }; next(); c.user = b[7] & 128 ? next() : ''; c.pass = b[7] & 64 ? next() : ''; c.give(wrap(0x20, [0, i === b.length && c.user === (this.user || '') ? 0 : 5])); } if (t === 12) c.give(Uint8Array.from([0xd0, 0])); if (t === 14) c.close();
     if (t === 8) { const x = topic(2); c.subs.add(x); c.give(wrap(0x90, [b[0], b[1], 0])); if (this.keep.has(x)) c.give(this.pack(x, this.keep.get(x), 1)); }
     if (t === 10) { c.subs.delete(topic(2)); c.give(wrap(0xb0, [b[0], b[1]])); }
     if (t === 3) { const x = topic(0), p = b.slice(2 + enc.encode(x).length); this.bytes += p.length; if (m[0] & 1) this.keep.set(x, p); this.on.forEach(o => { if (o.subs.has(x)) o.give(this.pack(x, p, 0)); }); }

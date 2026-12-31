@@ -4,8 +4,9 @@
 (function (root) {
 'use strict';
 const S = root.SIL, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LEN = 6;
-/* 後兩台走 443 埠：學校和公司的網路常常只放行這個 */
-const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt', 'wss://iot.coreflux.cloud/mqtt'];
+/* 沒寫埠號的走 443：學校和公司的網路常常只放行這個。@ 前面是帳號 */
+const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://iot.coreflux.cloud/mqtt', 'wss://demo@demo.tbmq.io/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
+const nick = u => (/emqx|hivemq|coreflux|tbmq|eclipse/.exec(u) || [''])[0].replace(/emqx|tbmq/, x => x.toUpperCase()).replace('hivemq', 'HiveMQ').replace(/^[ce]/, x => x.toUpperCase()) || '自訂伺服器';
 const enc = new TextEncoder(), dec = new TextDecoder(), rnd = n => root.crypto.getRandomValues(new Uint8Array(n)), sub = root.crypto && root.crypto.subtle;
 const good = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN), fresh = () => { let s = ''; while (s.length < LEN) { const b = rnd(1)[0]; if (b < 248) s += ABC[b % 31]; } return s; };
 const cat = (...l) => { const o = new Uint8Array(l.reduce((a, x) => a + x.length, 0)); let i = 0; l.forEach(x => { o.set(x, i); i += x.length; }); return o; };
@@ -15,11 +16,11 @@ const mlen = n => { const o = []; do { let b = n % 128; n = Math.floor(n / 128);
 const mstr = s => { const b = enc.encode(s); return cat([b.length >> 8, b.length & 255], b); };
 const pkt = (h, body) => cat([h, ...mlen(body.length)], body);
 class Link {
-  constructor(url, on) { this.url = url; this.on = on; this.tries = 0; this.ok = false; this.dial(); }
+  constructor(url, on) { const m = /^(wss?:\/\/)(?:([^@/:]+)(?::([^@/]*))?@)?(.*)$/.exec(url) || [0, '', '', '', url]; this.url = m[1] + m[4]; this.name = nick(url); this.user = m[2]; this.pass = m[3]; this.on = on; this.tries = 0; this.ok = false; this.dial(); }
   dial() {
     clearTimeout(this.tm); if (this.dead) return; let w; try { w = this.w = new WebSocket(this.url, 'mqtt'); } catch (e) { return this.again(); } w.binaryType = 'arraybuffer'; this.buf = new Uint8Array(0); this.at = Date.now();
     const give = setTimeout(() => { if (this.w === w && !this.ok) this.drop(); }, 12000);
-    w.onopen = () => { if (this.w === w) this.raw(pkt(0x10, cat(mstr('MQTT'), [4, 2, 0, 50], mstr('sil' + Array.from(rnd(9), x => ABC[x % 31]).join(''))))); };
+    w.onopen = () => { if (this.w === w) this.raw(pkt(0x10, cat(mstr('MQTT'), [4, 2 | (this.user ? 128 : 0) | (this.pass ? 64 : 0), 0, 50], mstr('sil' + Array.from(rnd(9), x => ABC[x % 31]).join('')), this.user ? mstr(this.user) : [], this.pass ? mstr(this.pass) : []))); };
     w.onmessage = e => { if (this.w === w) { this.at = Date.now(); this.feed(new Uint8Array(e.data)); } };
     w.onclose = w.onerror = () => { clearTimeout(give); if (this.w === w) this.drop(); };
   }
