@@ -5,8 +5,8 @@
 'use strict';
 const S = root.SIL, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LEN = 6;
 /* 沒寫埠號的走 443：學校和公司的網路常常只放行這個。@ 前面是帳號 */
-const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://iot.coreflux.cloud/mqtt', 'wss://demo@demo.tbmq.io/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
-const nick = u => (/emqx|hivemq|coreflux|tbmq|eclipse/.exec(u) || [''])[0].replace(/emqx|tbmq/, x => x.toUpperCase()).replace('hivemq', 'HiveMQ').replace(/^[ce]/, x => x.toUpperCase()) || '自訂伺服器';
+const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://iot.coreflux.cloud/mqtt', 'wss://demo@demo.tbmq.io/mqtt'];
+const nick = u => (/emqx|hivemq|coreflux|tbmq/.exec(u) || [''])[0].replace(/emqx|tbmq/, x => x.toUpperCase()).replace('hivemq', 'HiveMQ').replace('coreflux', 'Coreflux') || '自訂伺服器';
 const enc = new TextEncoder(), dec = new TextDecoder(), rnd = n => root.crypto.getRandomValues(new Uint8Array(n)), sub = root.crypto && root.crypto.subtle;
 const good = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN), fresh = () => { let s = ''; while (s.length < LEN) { const b = rnd(1)[0]; if (b < 248) s += ABC[b % 31]; } return s; };
 const cat = (...l) => { const o = new Uint8Array(l.reduce((a, x) => a + x.length, 0)); let i = 0; l.forEach(x => { o.set(x, i); i += x.length; }); return o; };
