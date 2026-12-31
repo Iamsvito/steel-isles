@@ -1,0 +1,13 @@
+{
+  "name": "steel-isles",
+  "version": "2.0.0",
+  "private": true,
+  "description": "鋼鐵列島：用卡坦島的配件，在真實的地圖上從 1836 年打到 1945 年",
+  "scripts": {
+    "test": "node tests/files.js && node tests/maps.js && node tests/world.js && node tests/war.js && node tests/bots.js && node tests/rooms.js",
+    "live": "node tests/live.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

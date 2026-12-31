@@ -1,0 +1,5 @@
+/* 列出一張戰場每一格可以用的地名，挑名字時看。node tools/cands.js r-tw */
+['data','engine','mapgen','world','geo'].forEach(f=>require(__dirname+'/../site/js/'+f+'.js')); const S=globalThis.SIL,G=S.geo; const z=(a,b,n)=>Array.from({length:n},(_,i)=>i%2?b:a);
+const T=require('./theatre_list.js')(z); const want=process.argv.slice(2);
+T.filter(t=>want.includes(t.id)).forEach(t=>{const g=Object.assign({a:1,rot:0},t.g),m=G.convert(g,{rows:t.rows,boxes:['base','sf','tda'],seed:5,homes:[[0,0]],land:t.land,sea:t.sea,off:t.off,tile:t.tile,name:t.name,th:t.th,gold:t.gold,oil:t.oil,cap:t.cap}),X=G.sample(g,t.rows),L=S.layout(t.rows);
+ console.log('##',t.id,m.c.filter(c=>!'sx'.includes(c.t)).length,'over',m.over); let i=0; t.rows.forEach((n,r)=>console.log(r+1+': '+L.filter(c=>c.r===r&&!'s'.includes(m.c[c.k].t)).map(c=>{const x=X[c.k];const top=q=>Object.keys(q).sort((a,b)=>q[b]-q[a])[0]||'';return `[${m.c[c.k].t==='x'?'界外':++i} ${m.c[c.k].t} ${x.lat.toFixed(0)},${x.lon.toFixed(0)} ${Math.round(x.land*100)}%] ${x.nm.slice(0,7).map(q=>q.n).join('/')}|${top(x.reg)}|${top(x.adm)}`}).join('\n   ')))});

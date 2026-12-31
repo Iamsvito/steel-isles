@@ -1,0 +1,74 @@
+/* 鋼鐵列島：圖。板塊用地形圖的符號畫，不用任何卡坦或 Paradox 的美術。 */
+(function (root) {
+'use strict';
+const S = root.SIL, { TILES, PIP, layout, coord } = S;
+S.esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const NC = { red: '#c8372d', blue: '#2563a8', white: '#f7f7f4', orange: '#e07b1a', x: '#8a6a4a' };
+const LINE = { red: '#c8372d', blue: '#2563a8', white: '#7b8a93', orange: '#e07b1a' };
+const FILL = { sea: '#1d6686', field: '#efd274', forest: '#9dbd85', pasture: '#cfdd97', hill: '#dea27a', mount: '#c5bab1', desert: '#efe2c1', gold: '#e6b93f' };
+const HEX = 'M0-50 43.3-25V25L0 50-43.3 25V-25Z';
+
+/* 每種地形一組符號，中央留給數字片 */
+const tree = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0-13 8 3H-8Z" fill="#4f8048"/><path d="M0-13 8 3H0Z" fill="#3a6538"/><path d="M0 3v5" stroke="#4a3a28" stroke-width="2"/></g>`;
+const peak = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0-17 17 11H-17Z" fill="#8f8178"/><path d="M0-17 17 11H3L-3-2Z" fill="#6b5f58"/><path d="M0-17-5-8.500-1-5 2-9 5-8.500Z" fill="#fff"/></g>`;
+const tuft = (x, y) => `<path transform="translate(${x} ${y})" d="M-5 0-7-6M-1.500 0V-8.500M3 0 6-6" stroke="#6f8a36" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+const SYM = {
+  forest: [[-25,-14,1],[-13,-27,1.050],[3,-31,1.100],[19,-25,1],[28,-10,1],[-29,8,1],[27,13,1.050],[-18,25,1],[0,34,1.050],[16,28,1]].map(a => tree(...a)).join(''),
+  mount: [[-20,-16,1],[2,-24,1.150],[23,-14,.950],[-24,18,.950],[24,20,1],[1,33,1]].map(a => peak(...a)).join(''),
+  pasture: [[-24,-14],[-6,-28],[14,-24],[29,-8],[-30,8],[28,16],[-16,28],[4,36],[17,29]].map(a => tuft(...a)).join('') + '<path d="M-33-2h14M22 3h13" stroke="#a08a55" stroke-width="2"/>',
+  field: '<g fill="none" stroke="#b58a1c" stroke-width="2.500" stroke-linecap="round"><path d="M-30-20Q-8-34 26-24M-34-11Q-24-17-21-18M20-15Q28-14 34-10M-35 0q6-3 12-4M23-3q7 1 12 4M-35 11q6-2 11-2M23 10q7 1 12 3M-28 22Q-6 14 30 23M-17 31Q0 25 18 32"/></g>',
+  hill: '<g fill="none" stroke="#a2592c" stroke-width="2"><path d="M-33-9q2-13 15-15t15 9q-2 6-8 7M-27-9q3-8 9-8t8 5"/><path d="M8-23q10-9 20 1t6 19q-5 5-10 0M15-19q7-4 11 3t2 11"/><path d="M-26 17q8-8 17 0t13 10q-3 9-17 7t-13-17ZM-19 20q6-4 11 1t5 7"/><path d="M20 15q10-1 11 6t-9 9q-6-2-6-8"/></g>',
+  desert: '<g fill="none" stroke="#b79452" stroke-width="2" stroke-linecap="round"><path d="M-32-13q9-9 19-1M-9-25q10-9 21 0M16-12q8-7 17-1M-32 17q9-8 18 0M-5 32q9-8 19 0M19 19q7-6 14 0"/></g><g fill="#b79452">' + [[-22,2],[-28,-2],[24,3],[30,7],[4,-35],[-17,-19],[14,38],[-12,25],[21,-22]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.600"/>`).join('') + '</g>',
+  gold: '<g stroke="#8a5f0c" stroke-width="3" stroke-linecap="round"><path d="M-27-6-13-26M-13-6-27-26M13 28 27 10M27 28 13 10"/></g><g fill="#8a5f0c"><path d="M-31-24-23-30-20-26-28-20ZM-9-24-17-30-20-26-12-20ZM9 12 17 6 20 10 12 16ZM31 12 23 6 20 10 28 16Z"/></g><g fill="#fff3c4">' + [[14,-26],[25,-14],[-24,14],[-10,30],[4,-36],[33,2]].map(p => `<path transform="translate(${p[0]} ${p[1]})" d="M0-5 1.500-1.500 5 0 1.500 1.500 0 5-1.500 1.500-5 0-1.500-1.500Z"/>`).join('') + '</g>',
+  sea: '<g fill="none" stroke="#5fa3bd" stroke-width="1.600" stroke-linecap="round" opacity=".75"><path d="M-28-14q5-5 10 0t10 0M8-27q4-4 8 0t8 0M6 4q5-5 10 0t10 0M-30 12q4-4 8 0t8 0M-8 30q5-5 10 0t10 0"/></g>',
+};
+function defs() { return Object.keys(SYM).map(k => `<symbol id="t-${k}" viewBox="-50 -50 100 100" overflow="visible">${SYM[k]}</symbol>`).join(''); }
+
+const token = (n, r) => { const hot = n === 6 || n === 8, c = hot ? '#b3261e' : '#1b2a33', p = PIP[n];
+  return `<circle r="${r}" fill="#fff"/><circle r="${r}" fill="none" stroke="#1b2a33" stroke-opacity=".28"/><text y="${r * .3}" text-anchor="middle" class="num" font-size="${r * 1.250}" font-weight="700" fill="${c}">${n}</text>` +
+    Array.from({ length: p }, (_, i) => `<circle cx="${(i - (p - 1) / 2) * r * .260}" cy="${r * .640}" r="${r * .085}" fill="${c}"/>`).join(''); };
+const pawn = (x, y) => `<path transform="translate(${x} ${y})" d="M0-9a3.500 3.500 0 0 1 2 6.300L5 5H-5L-2-2.700A3.500 3.500 0 0 1 0-9Z" fill="#8a5a2b" stroke="#fff" stroke-width="1.200"/>`;
+const PORTCH = { any: '港', wood: '木', brick: '磚', wool: '羊', grain: '麥', ore: '礦' };
+
+/* 真實地名：寫在格子上緣，字多就縮小 */
+const place = n => { if (!n) return ''; const l = [...n].length, z = l <= 3 ? 21 : l === 4 ? 19 : 78 / l; return `<text y="${-24 + (21 - z) * .3}" text-anchor="middle" class="pn" font-size="${z.toFixed(1)}" fill="#13222b" stroke="#fff" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${S.esc(n)}</text>`; };
+/* 整張地圖。o: { coord 顯示座標, sel 選中的格, starts, nats 主場對應的國家 id, tap 可點, pad } */
+function mapSVG(m, o) {
+  o = o || {}; const L = layout(m.rows), W = 86.6, X = c => c.x * W, Y = c => c.y * 75, w = Math.max(...m.rows) * W, h = (m.rows.length - 1) * 75 + 100, pad = o.pad == null ? 8 : o.pad, nm = o.names === 0 ? null : m.nm && m.nm.some(Boolean) ? m.nm : null, seas = {};
+  if (nm && S.atlas) S.atlas.seaLabel(m, L).forEach(([n, k]) => { seas[k] = n; });
+  const g = L.map(c => { const x = m.c[c.k]; if (x.t === 'x') return ''; const t = x.t ? TILES[x.t] : null, own = o.nats && x.h && x.h !== 'n' ? o.nats[+x.h] : null;
+    return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` data-a="cell" data-v="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}"` : ''}>` +
+      `<path d="${HEX}" transform="scale(.970)" fill="${t ? FILL[t.k] : 'var(--slot)'}"${t ? '' : ' stroke="var(--line)" stroke-dasharray="5 5"'}/>` + (t ? `<use href="#t-${t.k}" x="-50" y="-50" width="100" height="100"/>` : '') +
+      (own ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="${NC[own]}" stroke-width="4.500"${own === 'white' ? ' style="paint-order:stroke"' : ''}/>` : x.h === 'n' ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="#6b5f58" stroke-width="3" stroke-dasharray="7 5"/>` : '') +
+      (x.n ? token(x.n, 17) : '') + (x.g && !(o.gone && o.gone[c.k]) ? Array.from({ length: x.g }, (_, i) => pawn((i - (x.g - 1) / 2) * 12, x.n ? 32 : 6)).join('') : '') +
+      (o.own && o.own[c.k] ? `<path transform="translate(-30 20)" d="M0 0H20L15 6 20 12H0Z" fill="${NC[o.own[c.k]]}" stroke="#1b2a33" stroke-width="1.500"/>` : '') +
+      (nm ? (t && t.k !== 'sea' ? place(nm[c.k] || coord(c)) : seas[c.k] ? `<text y="5" text-anchor="middle" class="sn" font-size="${seas[c.k].length > 4 ? 15 : 18}">${S.esc(seas[c.k])}</text>` : '') : o.coord ? `<text y="-30" text-anchor="middle" class="num" font-size="12" ${t && t.k !== 'sea' ? 'fill="#1b2a33" stroke="#fff" stroke-opacity=".82" stroke-width="3.500" paint-order="stroke" stroke-linejoin="round"' : 'fill="#cfe6ee"'}>${coord(c)}</text>` : '') +
+      (o.sel === c.k ? `<path d="${HEX}" transform="scale(.950)" fill="none" stroke="var(--act)" stroke-width="6"/>` : '') + '</g>'; }).join('');
+  const p = m.p.map(q => { const a = L[q.k], b = L[q.d]; if (!a || !b) return ''; const dx = X(b) - X(a), dy = Y(b) - Y(a), n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+    return `<g transform="translate(${X(a) + ux * 14} ${Y(a) + uy * 14})"><path d="M${-uy * 9} ${ux * 9}L${ux * 28 - uy * 24} ${uy * 28 + ux * 24}M${uy * 9} ${-ux * 9}L${ux * 28 + uy * 24} ${uy * 28 - ux * 24}" stroke="#e9dcc0" stroke-width="3.500" stroke-linecap="round"/><circle r="13" fill="#fff"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#1d6686">${PORTCH[q.t] || '港'}</text></g>`; }).join('');
+  const s = (o.starts || []).map((q, i) => { const c = o.nats ? NC[o.nats[i]] : '#c8372d'; return `<g transform="translate(${q.x * W} ${q.y * 75})"><path d="M0 0V-26" stroke="#1b2a33" stroke-width="3" stroke-linecap="round"/><path d="M0-27H22L16-20 22-13H0Z" fill="${c}" stroke="#1b2a33" stroke-width="1.500"/><circle r="4.500" fill="#1b2a33"/></g>`; }).join('');
+  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${p}${s}</svg>`;
+}
+
+/* 北約式兵牌 */
+function counter(id, nat, v, big) {
+  const c = NC[nat] || NC.x, ink = nat === 'white' ? '#1b2a33' : '#fff', W = 40, H = 26;
+  const sym = { l1: `<path d="M0 0 ${W} ${H}M${W} 0 0 ${H}"/>`, l2: `<path d="M0 0 ${W} ${H}M${W} 0 0 ${H}"/>`, l3: `<path d="M0 0 ${W} ${H}M${W} 0 0 ${H}"/>`, arm: `<rect x="9" y="7" width="22" height="12" rx="6"/>`,
+    art: `<circle cx="20" cy="13" r="4.500" fill="${ink}"/>`, air: `<path d="M20 13C14 5 8 8 8 13s6 8 12 0c6-8 12-5 12 0s-6 8-12 0Z"/>`, fl: `<path d="M20 6v14M15 9h10M11 15c1 7 17 7 18 0"/><circle cx="20" cy="5" r="1.800"/>`, x: `<path d="M8 20 20 6 32 20"/>` }[id] || '';
+  const dots = { l1: 1, l2: 2, l3: 3 }[id] || 0;
+  return `<svg class="ctr${big ? ' big' : ''}" viewBox="-2 -9 44 37" aria-hidden="true">${Array.from({ length: dots }, (_, i) => `<circle cx="${20 + (i - (dots - 1) / 2) * 7}" cy="-5" r="2.400" fill="currentColor"/>`).join('')}<rect width="${W}" height="${H}" fill="${c}" stroke="${nat === 'white' ? '#1b2a33' : c}" stroke-width="1.500"/><g fill="none" stroke="${ink}" stroke-width="2">${sym}</g></svg>`;
+}
+
+/* 議會：座位依政治光譜由左到右 */
+const IGC = { uni: 'var(--g1)', int: 'var(--g2)', ind: 'var(--g3)', mil: 'var(--g4)', land: 'var(--g5)' }, IGO = ['uni', 'int', 'ind', 'mil', 'land'];
+function parliament(share) {
+  const rows = [9, 12, 15, 18, 21], seats = []; rows.forEach((n, r) => { const R = 62 + r * 21; for (let i = 0; i < n; i++) { const a = Math.PI * (1 - (i + .5) / n); seats.push({ a, x: 160 + R * Math.cos(a), y: 156 - R * Math.sin(a) }); } });
+  seats.sort((p, q) => q.a - p.a); let cnt = IGO.map(k => [k, share[k] * seats.length]); const fl = cnt.map(x => Math.floor(x[1])); let left = seats.length - fl.reduce((a, b) => a + b, 0);
+  cnt.map((x, i) => [i, x[1] - fl[i]]).sort((a, b) => b[1] - a[1]).forEach(([i]) => { if (left-- > 0) fl[i]++; });
+  let k = 0, u = 0; return `<svg class="parl" viewBox="0 0 320 166" role="img" aria-label="議會席次">${seats.map(q => { while (k < 5 && u >= fl[k]) { k++; u = 0; } u++; return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="7.600" fill="${IGC[IGO[k]]}"/>`; }).join('')}<path d="M118 160h84" stroke="var(--ink)" stroke-width="3"/></svg>`;
+}
+const spark = (h, up) => { if (h.length < 2) return '<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M2 11h54" stroke="var(--line)" stroke-width="2"/></svg>'; const lo = Math.min(...h), hi = Math.max(...h), y = v => hi === lo ? 11 : 18 - (v - lo) / (hi - lo) * 14, x = i => 3 + i / (h.length - 1) * 50;
+  return `<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M${h.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(h.length - 1)}" cy="${y(h[h.length - 1])}" r="3.500" fill="var(--act)"/></svg>`; };
+
+Object.assign(S, { NC, LINE, FILL, artDefs: defs, mapSVG, counter, parliament, spark, token, IGC, IGO, PORTCH });
+})(window);
