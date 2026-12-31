@@ -33,7 +33,10 @@ function world() {
     /* 找一塊有名字的區域：回傳中心和適合的一格寬度 */
     f.find = ok => { const i = T.findIndex((n, k) => k && ok(n)); if (i < 0) return null; const l = []; let a = 0, b = 0; for (let k = 0; k < o.length; k++) if (o[k] === i) { const x = ((k % g.w) + .5) * res - 180; l.push([x, 84 - (Math.floor(k / g.w) + .5) * res]); a += Math.cos(x * Math.PI / 180); b += Math.sin(x * Math.PI / 180); }
       if (!l.length) return null; const m = Math.atan2(b, a) * 180 / Math.PI, mid = q => q.sort((x, y) => x - y)[q.length >> 1], lon = m + mid(l.map(p => ((p[0] - m + 540) % 360) - 180)); return { n: T[i], lat: mid(l.map(p => p[1])), lon: ((lon + 540) % 360) - 180, z: Math.max(.12, Math.min(9, Math.sqrt(l.length) * res / 5)) }; }; return f; };
-  D.reg = grid(W.reg); D.sea = grid(W.sea); D.adm = grid(W.adm); return D;
+  D.reg = grid(W.reg); D.sea = grid(W.sea); D.adm = grid(W.adm);
+  /* 河：名稱>流進哪條.等級.河道。等級 w 世界級、c 一洲、r 一地 */
+  D.riv = (W.riv || '').split('|').filter(Boolean).map(s => { const i = s.indexOf('.'), h = s.slice(0, i).split('>'), r = reader(s, i + 3), p = []; let x = 0, y = 0; while (!r.end()) { x += r.i(); y += r.i(); p.push(x / 100, y / 100); } return { n: h[0], up: h[1] || '', k: s[i + 1], p: Float32Array.from(p) }; });
+  return D;
 }
 function isLand(lon, lat) { if (lat > 83.9 || lat < -59.9) return false; const e = D.band[Math.floor(lat) + 61]; let c = false; for (let i = 0; i < e.length; i += 4) { const y1 = e[i + 1], y2 = e[i + 3]; if ((y1 > lat) !== (y2 > lat) && lon < (e[i + 2] - e[i]) * (lat - y1) / (y2 - y1) + e[i]) c = !c; } return c; }
 function clsAt(lon, lat) { const y = Math.floor((84 - lat) * 10), x = Math.floor((lon + 180) * 10); for (let r = 0; r < 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const yy = y + dy, xx = (x + dx + 3600) % 3600; if (yy < 0 || yy >= 1440) continue; const c = D.cls[yy * 3600 + xx]; if (c) return c; } return 3; }
@@ -117,19 +120,61 @@ function homesFind(map, L, np, r) {
   return best || [];
 }
 /* 沒人坐的主場和剩下的大城變成中立國 */
-function neutrals(map, n) { const L = layout(map.rows), c = map.c.map((x, k) => k).filter(k => !map.c[k].h && !map.c[k].g && !'sgdx'.includes(map.c[k].t)).sort((a, b) => map.city[b] - map.city[a]), out = []; c.forEach(k => { if (out.length < n && !L[k].nb.some(j => out.includes(j))) out.push(k); }); out.forEach(k => { map.c[k].h = 'n'; map.c[k].g = 2; }); }
+function neutrals(map, n) { const L = layout(map.rows), c = map.c.map((x, k) => k).filter(k => !map.c[k].h && !map.c[k].g && !'sgdxb'.includes(map.c[k].t)).sort((a, b) => map.city[b] - map.city[a]), out = []; c.forEach(k => { if (out.length < n && !L[k].nb.some(j => out.includes(j))) out.push(k); }); out.forEach(k => { map.c[k].h = 'n'; map.c[k].g = 2; }); }
+
+/* ---------- 真實的河 ----------
+   把河道一小段一小段投影到格子上，得到它依序流過哪些格，剪掉擦邊和繞圈的部分。一格只留一條河，支流可以匯進來。
+   o.only 只要這些河（照順序），o.cap 最多佔幾格 */
+const STEP = .06, WT = { w: 3, c: 1.4, r: .4 }, bare = n => n.replace(/（.*/, ''), INLAND = '奧卡萬哥河 夏里河 淮河 湘江 塔里木河 伊犁河 錫爾河 阿姆河 赫爾曼德河 約旦河'.split(' ');   // 最後一串不流進海
+function riversOn(g, rows, cells, o) {
+  if (!world()) return null; o = o || {}; const L = layout(rows), P = pos(L, rows), pr = proj(g), fw = (Math.max(...rows) - 1) / 2 + .8, fh = (rows.length - 1) * R3 / 2 + .9, adj = (a, b) => L[a].nb.includes(b), dry = k => k >= 0 && cells[k].t && !'sx'.includes(cells[k].t);
+  const cellAt = (u, v) => { if (Math.abs(u) > fw || Math.abs(v) > fh) return -1; let b = -1, d = .336; for (let k = 0; k < P.length; k++) { const e = (P[k][0] - u) ** 2 + (P[k][1] - v) ** 2; if (e < d) { d = e; b = k; } } return b; };
+  /* 從圖外流進來或流出去：挑朝著那個方向、而且外面真的沒有板塊的邊 */
+  const rim = (k, u, v) => { let b = null, m = .1; S.DIR.forEach((d, i) => { const j = S.nextTo(L, k, i); if (j != null && cells[j].t !== 'x') return; const q = d[0] * (u - P[k][0]) + d[1] * R3 * (v - P[k][1]); if (q > m) { m = q; b = i; } }); return b; };
+  const runs = []; D.riv.forEach((r, id) => { if (o.only && !o.only.includes(r.n)) return;
+    const q = [], n = r.p.length / 2; let any = false; for (let i = 0; i < n; i++) { const z = pr.to(r.p[i * 2], r.p[i * 2 + 1]); q.push(z); if (Math.abs(z[0]) < fw && Math.abs(z[1]) < fh) any = true; } if (!any) return;
+    let seq = []; for (let i = 0; i + 1 < n; i++) { const [x, y] = q[i], dx = q[i + 1][0] - x, dy = q[i + 1][1] - y, l = Math.hypot(dx, dy); if (l > 6) continue; const s = Math.max(1, Math.ceil(l / STEP)); for (let j = 0; j < s; j++) { const u = x + dx * j / s, v = y + dy * j / s, k = cellAt(u, v), e = seq[seq.length - 1]; if (e && e.k === k) { e.n += l / s; e.u = u; e.v = v; } else seq.push({ k, n: l / s, u0: u, v0: v, u, v }); } }
+    for (let go = true; go;) { go = false; for (let i = 1; i + 1 < seq.length; i++) { const a = seq[i - 1], b = seq[i], c = seq[i + 1]; if (a.k >= 0 && a.k === c.k && b.n < .9) { a.n += b.n + c.n; a.u = c.u; a.v = c.v; seq.splice(i, 2); go = true; break; } if (b.n < .38 && a.k >= 0 && c.k >= 0 && adj(a.k, c.k)) { seq.splice(i, 1); go = true; break; } } }
+    for (let i = 0; i < seq.length; i++) { if (seq[i].k < 0) continue; let j = seq.length - 1; while (j > i && seq[j].k !== seq[i].k) j--; if (j > i) { seq[i].u = seq[j].u; seq[i].v = seq[j].v; seq.splice(i + 1, j - i); } }
+    if (seq.length > 1 && seq[0].n < .3) seq.shift(); if (seq.length > 1 && seq[seq.length - 1].n < .2 && dry(seq[seq.length - 1].k) && dry(seq[seq.length - 2].k)) seq.pop();
+    let c = null; const shut = () => { if (c) runs.push(c); c = null; };
+    seq.forEach((e, i) => { if (dry(e.k)) { if (c && !adj(c.p[c.p.length - 1], e.k)) shut(); if (!c) { const b = seq[i - 1]; c = { id, r, p: [], a: b && (b.k < 0 || cells[b.k].t === 'x') ? rim(e.k, b.u, b.v) : null, b: null }; } c.p.push(e.k); c.end = [e.u, e.v]; } else if (c) { const k = c.p[c.p.length - 1]; if (e.k >= 0 && cells[e.k].t === 's' && adj(k, e.k)) c.sea = e.k; else c.b = rim(k, e.u0, e.v0); c.end = null; shut(); } });
+    /* 出海口剛好落在最後一塊陸地裡：接到最近的海格 */
+    if (c && !r.up && !INLAND.includes(r.n)) { const k = c.p[c.p.length - 1], l = L[k].nb.filter(j => cells[j].t === 's').map(j => [Math.hypot(P[j][0] - q[n - 1][0], P[j][1] - q[n - 1][1]), j]).sort((x, y) => x[0] - y[0])[0]; if (l) c.sea = l[1]; } shut(); });
+  runs.forEach(x => { x.s = o.only ? 99 - o.only.indexOf(x.r.n) * 3 + x.p.length * .1 : x.p.length + WT[x.r.k] + (x.sea != null ? .8 : 0); }); runs.sort((a, b) => b.s - a.s || a.id - b.id);
+  const own = {}, out = [], here = new Set(runs.map(x => x.r.n)), land = cells.filter(c => c.t && !'sx'.includes(c.t)).length, cap = o.cap || Math.max(4, Math.round(land * .4)); let used = 0;
+  const put = (x, p, z, a, b) => { p.forEach(k => { own[k] = x.r.n; }); used += p.length; out.push(Object.assign({ n: bare(x.r.n), p: z != null ? p.concat(z) : p }, a != null ? { a } : {}, b != null && z == null ? { b } : {}, b != null && z == null && !isLand(...pr.from(P[p[p.length - 1]][0] + S.DIR[b][0] * .9, P[p[p.length - 1]][1] + S.DIR[b][1] * R3 * .9)) ? { z: 1 } : {})); x.done = 1; };
+  for (let i = 0; i < runs.length;) { const x = runs[i], up = x.r.up; if (x.done || x.no) { i++; continue; }
+    if (up && here.has(up) && !Object.values(own).includes(up)) { if (runs.some(y => y.r.n === up && !y.done && !y.no)) { i++; continue; } }
+    let p = x.p.slice(), a = x.a; x.no = 1;
+    const hit = up ? p.findIndex(k => own[k] === up) : -1;
+    if (hit >= 0) { let q = p.slice(0, hit); const t = q.reduce((m, k, j) => own[k] ? j : m, -1); if (t >= 0) { q = q.slice(t + 1); a = null; } if (q.length && used + q.length <= cap) { put(x, q, p[hit], a); i = 0; } continue; }
+    const t = p.reduce((m, k, j) => own[k] ? j : m, -1); if (t >= 0) { p = p.slice(t + 1); a = null; }
+    if (up && x.sea == null && x.b == null && p.length) { const k = p[p.length - 1], l = L[k].nb.filter(j => own[j] === up).map(j => [x.end ? Math.hypot(P[j][0] - x.end[0], P[j][1] - x.end[1]) : 0, j]).sort((m, n) => m[0] - n[0])[0]; if (l && used + p.length <= cap) { put(x, p, l[1], a); i = 0; } continue; }
+    if ((p.length > 1 || p.length && x.sea != null && x.r.k !== 'r') && used + p.length <= cap) { put(x, p, x.sea, a, x.b); i = 0; }
+  }
+  return out;
+}
+/* 替現有的地圖補上河：內建戰場用核對過的路線，其他用真實河道現算 */
+function addRivers(m) {
+  if (!m.geo) return null; const T = (S.THEATRES || []).find(t => t.rv && t.rows.join() === m.rows.join() && t.geo.lon === m.geo.lon && t.geo.lat === m.geo.lat && t.geo.w === m.geo.w);
+  const rv = T ? T.rv.map(v => Object.assign({}, v, { p: v.p.slice() })) : riversOn(m.geo, m.rows, m.c); if (!rv) return null; m.rv = rv; return S.mend(m);
+}
 
 /* ---------- 內建戰場 ---------- */
 function theatre(id, np, seed, boxes) {
   const T = (S.THEATRES || []).find(t => t.id === id); if (!T) return null; const r = rng(seed), L = layout(T.rows), seat = { 2: { a: 0, d: 1 }, 3: { a: 0, b: 1, d: 2 }, 4: { a: 0, b: 1, c: 2, d: 3 } }[np];
   const map = { id, n: T.n, rows: T.rows, c: [...T.t].map((t, k) => ({ t, n: 0, h: 'abcd'.includes(T.h[k]) ? T.h[k] : null, g: +T.g[k] || 0 })), p: [], nm: T.nm.map(x => typeof x === 'number' ? T.nm[x] : x), geo: T.geo, city: [...T.w].map(c => AB.indexOf(c)) };
+  if (T.rv) map.rv = T.rv.map(v => Object.assign({}, v, { p: v.p.slice() }));
+  /* 沒有「商人與野蠻人」的河流板塊：換成一般板塊，河改用紙條標 */
+  if (T.dry && !boxes.includes('tb')) { Object.keys(T.dry).forEach(k => { const c = map.c[k]; c.t = T.dry[k]; c.g = !c.h && 'gd'.includes(c.t) ? 2 : 0; }); S.mend(map); }
   finish(map, L, r, boxes, seat); return map;
 }
 /* 放數字、分座位、選中立國。多試幾種排法，挑首都產量最接近的一種 */
 function finish(map, L, r, boxes, seat) {
   const base = map.c, np = Object.values(seat).filter(v => v != null).length; let best = null, bg = 1e9;
   for (let i = 0; i < 10 && bg > 2; i++) {
-    const m = Object.assign({}, map, { c: base.map(c => ({ ...c })) }), left = m.c.filter(c => !c.h && !'sgdx'.includes(c.t)).length; S.numberMap(m.c, L, r, boxes);
+    const m = Object.assign({}, map, { c: base.map(c => ({ ...c })) }), left = m.c.filter(c => !c.h && !'sgdxb'.includes(c.t)).length; S.numberMap(m.c, L, r, boxes);
     ['a', 'b', 'c', 'd'].forEach(h => { const own = m.c.filter(c => c.h === h); if (seat[h] == null) { own.sort((a, b) => (PIP[b.n] || 0) - (PIP[a.n] || 0)).slice(0, 2).forEach(c => { c.g = 2; }); own.forEach(c => { c.h = 'n'; }); } else own.forEach(c => { c.h = String(seat[h]); }); });
     if (left > 6) neutrals(m, Math.min(4, Math.round(left / 5))); const p = S.starts(m, np).map(x => x.pip), g = p.length < np ? 90 : Math.max(...p) - Math.min(...p); if (g < bg) { bg = g; best = m; }
   }
@@ -137,17 +182,17 @@ function finish(map, L, r, boxes, seat) {
 }
 /* 港口放在有大城的海岸 */
 function harbours(map, L, r) {
-  const types = shuffle(['any', 'any', 'any', 'any', 'wood', 'brick', 'wool', 'grain', 'ore'], r), out = [], cand = []; L.forEach(a => { if (map.c[a.k].t === 's') a.nb.forEach(j => { if (!'sx'.includes(map.c[j].t)) cand.push([a.k, j]); }); });
+  const types = shuffle(['any', 'any', 'any', 'any', 'wood', 'brick', 'wool', 'grain', 'ore'], r), out = [], cand = [], mouth = S.mouths(map); L.forEach(a => { if (map.c[a.k].t === 's') a.nb.forEach(j => { if (!'sx'.includes(map.c[j].t) && !mouth.has(j + '>' + a.k)) cand.push([a.k, j]); }); });
   const far = (a, b) => Math.hypot(L[a].x - L[b].x, (L[a].y - L[b].y) * R3), put = c => out.push({ k: c[0], d: c[1], t: types[out.length] }), by = l => shuffle(l, r).sort((a, b) => map.city[b[1]] - map.city[a[1]]);
   ['0', '1', '2', '3'].forEach(h => { const l = by(cand.filter(c => map.c[c[1]].h === h && !out.some(o => far(o.k, c[0]) < 1.4))); if (l.length) put(l[0]); });
   by(cand).forEach(c => { if (out.length < types.length && !out.some(o => far(o.k, c[0]) < 1.9 || o.d === c[1])) put(c); }); return out;
 }
 /* 自己框的地方：換算、分主場、放數字 */
-function fromFrame(g, rows, np, seed, boxes) { const m = convert(g, { rows, boxes, seed, np }); if (!m) return null; finish(m, layout(rows), rng(seed), boxes, { a: 0, b: np > 1 ? 1 : null, c: np > 2 ? 2 : null, d: np > 3 ? 3 : null }); return m; }
+function fromFrame(g, rows, np, seed, boxes) { const m = convert(g, { rows, boxes, seed, np }); if (!m) return null; m.rv = riversOn(g, rows, m.c); S.mend(m); finish(m, layout(rows), rng(seed), boxes, { a: 0, b: np > 1 ? 1 : null, c: np > 2 ? 2 : null, d: np > 3 ? 3 : null }); return m; }
 /* 國家和大區域的中心與適合的一格寬度（度）。這些名字地名庫裡沒有，或會撞到別的地方 */
 const PLACES = '美國 39 -97 8.4|中國 35 104 7.5|俄羅斯 58 95 17|加拿大 57 -97 12|巴西 -12 -53 6.6|澳洲 -26 134 6.4|印度 22 79 4.4|哈薩克 48 67 6.2|阿根廷 -38 -65 4.8|墨西哥 24 -102 4.6|印尼 -2.5 118 7|沙烏地阿拉伯 24 45 3.4|伊朗 32.5 54 3.2|蒙古 46.8 103 4.6|剛果 -3 23 3.4|阿爾及利亞 28 3 3.4|利比亞 27 17.5 2.6|蘇丹 15.5 30 2.8|南非 -29 25 2.6|歐洲 50 12 6.5|亞洲 33 95 15|非洲 3 20 10|北美 42 -98 10|南美 -20 -60 9|中東 28 46 6|東南亞 8 112 6.5|東亞 36 122 5.5|北歐 63 17 4.5|東歐 51 30 3.6|中亞 43 67 4.6|南亞 20 79 4.8|中南半島 16 103 2.6|德州 31.3 -99.3 2|加州 37.2 -119.6 1.9|夏威夷 20.6 -157.5 .9|挪威 64 12 2.4|智利 -36 -71 2.6|馬來西亞 4 109 2.4|巴爾幹 42.5 21.5 2.2|高加索 42 45 1.8|喬治亞 42.1 43.6 .9|英格蘭 52.7 -1.5 1|蘇格蘭 57 -4.3 .9|愛爾蘭 53.3 -7.8 .8|諾曼第 49 0 .55|伊比利半島 40 -4 2|朝鮮半島 38.3 127.3 1.4|韓國 36.3 127.9 .75|關東 35.9 139.7 .45|關西 34.7 135.6 .42|九州 32.7 130.9 .5|四國 33.7 133.4 .38|本州 36.5 138 1.4|北海道 43.3 142.8 .9|克里米亞 45.2 34.3 .55|台灣 23.7 121 .5|澎湖 23.57 119.6 .07|金門 24.45 118.36 .035|世界 20 11 38'.split('|').map(x => { const [n, a, b, z] = x.split(' '); return { n, lat: +a, lon: +b, z: +z }; });
 const hints = () => world() ? PLACES.map(p => p.n).concat(D.nm.slice(0, 360).map(q => q.n)) : [];
 const find = t => { if (!world() || !(t = String(t || '').trim().replace(/臺/g, '台'))) return null; const is = q => q.n === t, area = f => D.adm.find(f) || D.reg.find(f) || D.sea.find(f); const city = D.nm.find(is); return PLACES.find(is) || (city && city.w > 39 ? city : area(n => n === t) || city) || GOLD.concat(OIL).find(is) || (t.length > 2 && /[市縣省州區島國府都道郡]$/.test(t) ? find(t.slice(0, -1)) : null) || D.nm.find(q => q.n.startsWith(t)) || area(n => n.startsWith(t)) || D.nm.find(q => q.n.includes(t)) || null; };
 
-Object.assign(S, { geo: { proj, pos, kmOf, flat, world, sample, convert, theatre, fromFrame, find, hints, my, iy, isLand, R3 } });
+Object.assign(S, { geo: { riversOn, addRivers, proj, pos, kmOf, flat, world, sample, convert, theatre, fromFrame, find, hints, my, iy, isLand, R3 } });
 })(typeof window !== 'undefined' ? window : globalThis);

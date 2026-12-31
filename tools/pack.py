@@ -133,6 +133,6 @@ for k,g in(('reg',reg),('sea',sea),('adm',adm)): print(k,len(g['d']),len(g['n'])
 # ---- 地形格網：0.1 度，北緯 84 到南緯 60 ----
 c=np.load(DATA+'cls.npz')['cls'][60:1500]; a=c.ravel(); ch=np.flatnonzero(np.diff(a.astype(int)))+1; st=np.concatenate([[0],ch]); en=np.concatenate([ch,[len(a)]])
 cls=''.join(vu(int(y-x-1)*9+int(a[x])) for x,y in zip(st,en)); print('cls',len(cls),'runs',len(st))
-W={'coast':open(DATA+'coast.txt').read(),'cls':cls,'names':names,'reg':reg,'sea':sea,'adm':adm}
+W={'coast':open(DATA+'coast.txt').read(),'riv':open(DATA+'rivers.txt',encoding='utf8').read(),'cls':cls,'names':names,'reg':reg,'sea':sea,'adm':adm}
 o='/* 真實世界資料：海岸線與地名取自 Natural Earth，高程 ETOPO1，氣候帶 Rubel 等人，台灣鄉鎮取自內政部開放資料。由 tools/ 產生，不要手改。 */\n(typeof window!=="undefined"?window:globalThis).SIL.WORLD='+json.dumps(W,ensure_ascii=False,separators=(',',':'))+';\n'
 open(SITE+'js/world.js','w').write(o); import gzip; print('world.js',len(o.encode()),'gz',len(gzip.compress(o.encode(),9)))

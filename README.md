@@ -23,7 +23,7 @@
 | 日本 | 140 公里 | 關東、西國、奧羽、關西 |
 | 東亞 | 390 公里 | 日本、俄羅斯、朝鮮、大清 |
 | 東南亞 | 430 公里 | 暹羅、大南、呂宋、荷屬東印度 |
-| 歐洲 | 470 公里 | 英國、法國、普魯士、俄羅斯 |
+| 歐洲 | 450 公里 | 英國、法國、普魯士、俄羅斯 |
 | 西線 | 180 公里 | 法國、英國、低地國、德國 |
 | 地中海 | 430 公里 | 西班牙、奧地利、埃及、鄂圖曼 |
 | 中東 | 510 公里 | 鄂圖曼、埃及、內志、波斯 |
@@ -36,6 +36,13 @@
 
 板塊的算法：起伏大的是山脈，小的是丘陵，平地看氣候和衛星影像分成麥田、森林、牧場，沙漠片只放在真的沙漠或油田，金礦片放在真的產金的地方。每種板塊的數量不會超過本體、海洋、騎士、商人與野蠻人、寶藏巨龍與冒險者這五盒的總和。
 
+## 河流
+河從格子中央流過，穿過邊線流到下一格，最後出海。12 個戰場的河照真實河道核對過，自己框的地方由網站現算。
+
+「商人與野蠻人」的兩片河流板塊是固定的直線：短的是山脈、丘陵、沼澤，長的是山脈、丘陵、牧場、沼澤。歐洲的框特別轉了 14 度，讓短的剛好是萊茵河，長的剛好是多瑙河。台灣的濁水溪、東亞的長江、西線的默茲河也放得下短的那片。其他的河用紙條標，`site/strips.html` 可以印，一張 A4 就夠。
+
+規則有四件事：鐵路要蓋橋才能過河，打進有河的格子攻方 −1，部隊可以坐船，通海的河邊城鎮算通用港。細節在網站的「規則」裡。開局可以關掉，舊戰局也能在「地圖」頁補上。
+
 ## 檔案
 | 檔案 | 內容 |
 |---|---|
@@ -44,17 +51,20 @@
 | `site/js/mapgen.js` | 自由拼圖、數字分配、配件檢查、地圖碼 |
 | `site/js/geo.js` | 真實地形換算成板塊、分主場、取地名、搜尋 |
 | `site/js/theatres.js` | 12 個內建戰場（由 `tools/theatres.js` 產生） |
-| `site/js/world.js` | 全世界的海岸、地形、地名（由 `tools/pack.py` 產生），用到才下載，約 430 KB |
+| `site/js/world.js` | 全世界的海岸、河流、地形、地名（由 `tools/pack.py` 產生），用到才下載，約 470 KB |
 | `site/js/atlas.js` `site/img/` | 真實地形圖的繪製與底圖 |
 | `site/js/net.js` | 房間連線：MQTT、加密、補漏 |
 | `site/js/sync.js` | 存檔。公開網站用房間連線，在 Claude 的頁面裡用那裡的共享資料庫 |
 | `site/js/rules.js` | 規則書 |
+| `site/strips.html` | 列印用的河流紙條 |
 | `site/js/art.js` `site/js/ui.js` `site/css/site.css` | 圖案、畫面 |
 
 沒有建置步驟，`site/` 就是整個網站。在自己電腦上看：`python3 -m http.server -d site 8000`，再打開 <http://localhost:8000>。
 
 ## 測試與發佈
-`npm test` 會檢查檔案、2,000 多張地圖、300 個隨機框的地方、戰爭流程、540 局機器人對戰，以及用假裝置模擬的房間連線，大約 40 秒。
+`npm test` 會檢查檔案、舊存檔重播、2,000 多張地圖、河流、300 個隨機框的地方、戰爭流程、540 局機器人對戰，以及用假裝置模擬的房間連線，大約一分鐘。
+
+存檔是一串動作，引擎改了，舊戰局重播出來就可能不一樣。`tests/old-saves.json` 是加上河流以前那一版玩出來的六局，新功能要用新的欄位打開（像 `new` 動作的 `riv`），不能動到舊的結果。
 
 推到 `main` 就會自動測試並發佈到 GitHub Pages（`.github/workflows/deploy.yml`）。測試沒過就不會發佈，網站維持上一版。發佈後會順便確認公用伺服器還在不在，結果寫在執行紀錄裡，不影響發佈。
 
@@ -70,14 +80,15 @@
 | `python3 tools/terrain.py` | `etopo10.nc`、`basemap_data/`、`global_land_mask/`、`kgcpy/`（後三個是同名 Python 套件的資料夾） | `geo/layers.npz` |
 | `python3 tools/classify.py` | 上一步、`ne_10m_populated_places.geojson` | `tools/data/cls.npz` |
 | `python3 tools/vector.py` | `ne_10m_land`、`ne_10m_minor_islands`、`ne_10m_lakes` | `tools/data/coast.txt` |
+| `python3 tools/rivers.py` | `ne_10m_rivers_lake_centerlines`、`ne_10m_rivers_europe` | `tools/data/rivers.txt` |
 | `node tools/towns.js` | npm 的 `taiwan-atlas`、`topojson-client` | `tools/data/towns.json` |
 | `python3 tools/pack.py` | `ne_10m_populated_places`、`ne_10m_admin_1_states_provinces`、`ne_10m_geography_regions_polys`、`ne_10m_geography_marine_polys`、`ne_50m_admin_0_countries` | `site/js/world.js` |
 | `python3 tools/relief.py` | `basemap_data/`、`global_land_mask/` | `site/img/` 的底圖 |
 
-`ne_` 開頭的都是 [Natural Earth](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) 的 GeoJSON。前三步的結果已經存在 `tools/data/`，只改地名的話從 `pack.py` 開始就好。
+`ne_` 開頭的都是 [Natural Earth](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) 的 GeoJSON。前面幾步的結果已經存在 `tools/data/`，只改地名的話從 `pack.py` 開始就好。只改河的話，編輯 `tools/river_list.txt`，執行 `rivers.py`，再用 `python3 tools/addriv.py` 換進 `world.js`，不必有其他原始檔。
 
 ## 資料來源
-- 海岸線、湖泊、地名、行政區：[Natural Earth](https://www.naturalearthdata.com/)，公有領域
+- 海岸線、湖泊、河流、地名、行政區：[Natural Earth](https://www.naturalearthdata.com/)，公有領域
 - 高程：NOAA ETOPO1
 - 陰影地形：Shaded Relief（Tom Patterson）。衛星影像：NASA Blue Marble
 - 氣候帶：Rubel 等（2017），Köppen–Geiger 分類，取自 [kgcpy](https://github.com/cwru-sdle/kgcpy)

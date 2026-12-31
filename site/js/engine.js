@@ -27,6 +27,9 @@ const occOf = (s, id) => s.occ.filter(o => o.by === id);
 /* 地圖上某一格叫什麼：真實地圖用地名，其他用座標 */
 const mapOf = s => { if (!s.map || !S.decode) return null; if (mapOf.k !== s.map) { mapOf.k = s.map; mapOf.m = S.decode(s.map); mapOf.L = mapOf.m ? S.layout(mapOf.m.rows) : []; } return mapOf.m; };
 const where = (s, c) => { const m = c == null ? null : mapOf(s); return m && m.c[c] ? (m.nm && m.nm[c]) || S.coord(mapOf.L[c]) : ''; };
+/* 這局的地圖有沒有河；某一格流過哪幾條 */
+const hasRiver = s => { const m = mapOf(s); return m ? !!m.rv : !!s.cfg.riv; };
+const riverAt = (s, c) => { const m = c == null ? null : mapOf(s); if (!m || !m.rv) return []; if (!mapOf.R || mapOf.R.k !== s.map) mapOf.R = { k: s.map, f: S.flow(m, mapOf.L) }; return mapOf.R.f[c] || []; };
 const fight = (s, c) => { const m = mapOf(s), n = where(s, c); return m.c[c].t === 's' ? (/[海灣洋峽]$/.test(n) ? n + '海戰' : n + ' 海戰') : /^[A-K]\d/.test(n) ? n + ' 之戰' : n + '之戰'; };
 const ageOf = (len, round) => { const a = LENS[len].a; return round <= a[0] ? 0 : round <= a[0] + a[1] ? 1 : 2; };
 
@@ -51,7 +54,7 @@ function fx(s, n) {
   if (n.s >= 2) add({ nav: 1 });
   if (n.s >= 4) add({ nav: 1 });
   if (n.canal) add({ tax: n.canal });
-  s.pacts.forEach(p => { if (p.k === 'trade' && (p.a === n.id || p.b === n.id)) add({ tax: 1 }); });
+  s.pacts.forEach(p => { if ((p.k === 'trade' || p.k === 'river') && (p.a === n.id || p.b === n.id)) add({ tax: 1 }); });
   s.trib.forEach(t => { if (t.from === n.id) add({ tax: -2 }); if (t.to === n.id) add({ tax: 2 }); });
   return o;
 }
@@ -116,7 +119,7 @@ function costs(s, n) {
   const f = fx(s, n), e = s.ev && s.ev.id, out = [];
   const cut = (c, k, v) => { if (c[k] && v) { c[k] = Math.max(0, c[k] + v); if (!c[k]) delete c[k]; } };
   COSTS.forEach(x => {
-    if (x.age > s.age) return;
+    if (x.age > s.age || (x.riv && !hasRiver(s))) return;
     const c = Object.assign({}, x.c), note = [];
     if (x.id === 'ship' || x.id === 'fleet') { cut(c, 'wool', f.shipWool || 0); if (e === 'navy') cut(c, 'wool', -1); }
     if (x.id === 'rail' && e === 'rail') cut(c, 'wood', -1);
@@ -126,6 +129,7 @@ function costs(s, n) {
     if (x.id === 'inf') { cut(c, 'wool', f.unitWool || 0); if (f.draft) note.push('每回合第一支只要 1 羊毛'); if (e === 'arms') note.push('這回合可用 £4 買 1 支'); }
     if (x.id === 'up') { cut(c, 'wool', (f.unitWool || 0) + (f.upWool || 0)); note.push(n.p >= 3 && s.age > 0 ? '最高到精銳師' : '最高到正規師'); }
     if (x.id === 'arm') cut(c, 'wool', f.unitWool || 0);
+    if (x.id === 'bridge') note.push('蓋在河穿過的邊線，算 1 段鐵路');
     if (x.id === 'art' && n.p < 1) note.push('軍政要先到 1 級');
     out.push({ id: x.id, n: x.n, c, was: x.c, note, cut: JSON.stringify(c) !== JSON.stringify(x.c) });
   });
@@ -221,6 +225,7 @@ function calc(s, b) {
     if (fa.armor && A.arm) la.push(['裝甲突破', 1]);
     if (A.low) la.push(['補給不足', -2]);
     if (A.amph && !fa.amph) la.push(['兩棲登陸', -2]);
+    if (A.river && !(s.ev && s.ev.id === 'cold')) la.push(['渡河', -1]);   // 酷寒嚴冬時河面結冰，走過去就好
     if (T.d) ld.push([T.n, T.d]);
     if (D.fort) ld.push(['要塞', 2 + (fd.fort || 0)]);
     if (D.trench) ld.push(['戰壕', 1 + (fd.trench || 0)]);
@@ -289,9 +294,9 @@ function startWar(s, p, id) {
 const H = {
   new(_, d, a) {
     const L = LENS[d.len] ? d.len : 'std', len = LENS[L], r = rng(d.seed), blitz = L === 'blitz';
-    const s = { v: 1, id: d.id, name: d.name, cfg: { len: L, rolls: d.rolls || len.rolls, amb: d.amb !== false, nuke: d.nuke !== false },
+    const s = { v: 1, id: d.id, name: d.name, cfg: Object.assign({ len: L, rolls: d.rolls || len.rolls, amb: d.amb !== false, nuke: d.nuke !== false }, d.riv ? { riv: 1 } : {}),
       order: d.nats.map(n => n.id), N: {}, round: 1, step: 'S', turn: 0, age: ageOf(L, 1), year: len.y[0], last: len.y.length,
-      mk: {}, tens: len.t0, ev: null, evq: [0, 1, 2].map(i => shuffle(EVENTS.filter(e => e.age === i).map(e => e.id), r)), dq: [], dice: [],
+      mk: {}, tens: len.t0, ev: null, evq: [0, 1, 2].map(i => shuffle(EVENTS.filter(e => e.age === i && (!e.riv || d.riv)).map(e => e.id), r)), dq: [], dice: [],
       own: {}, gone: {}, play: null, wars: [], pacts: [], occ: [], trib: [], bat: null, due: [], ww: null, over: false, led: null, log: [],
       title: { rail: null, army: null, sea: null }, metro: { t: null, p: null, s: null }, map: d.map || null, rmod: {}, medals: [] };
     GOODS.forEach(g => { s.mk[g.id] = { b: MB, s: MB, h: [] }; });
@@ -409,6 +414,8 @@ const H = {
   ambok(s, d) { const n = s.N[d.n]; if (n) n.ambOk = !!d.v; return s; },
   port(s, d) { const n = s.N[d.n]; if (n && (d.g === 'any' || G[d.g])) { if (d.v) n.ports[d.g] = 1; else delete n.ports[d.g]; } return s; },
   map(s, d) { s.map = d.code || null; s.own = {}; s.gone = {}; return s; },
+  /* 替進行中的地圖標上河：格子和旗子都不動，舊戰局才能中途加河 */
+  riv(s, d) { const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
   /* 在地圖上插旗：只是標記誰控制哪一格，棋盤才是準的 */
   flag(s, d) { if (!where(s, d.c)) return s; s.wars.forEach(w => { delete w.was[d.c]; }); if (d.n === '-' || s.N[d.n]) s.own[d.c] = d.n; else delete s.own[d.c]; return s; },
   name(s, d) { const n = s.N[d.n]; if (n && d.name) n.name = String(d.name).slice(0, 12); return s; },
@@ -511,7 +518,7 @@ const seat = (s, k) => s.order[(s.round - 1 + (k == null ? s.turn : k)) % s.orde
 function dawn(s, r) {
   s.step = 'A'; s.turn = 0; s.rmod = {}; s.led = null; s.bat = null; s.lastPlay = null; s.due = [];
   list(s).forEach(n => { n.cab = 0; n.tr = {}; n.lt = null; n.res = null; });
-  const q = s.evq[s.age]; const id = q.length ? q.shift() : EVENTS.filter(e => e.age === s.age)[Math.floor(r() * 10)].id;
+  const q = s.evq[s.age]; const id = q.length ? q.shift() : EVENTS.filter(e => e.age === s.age && (!e.riv || s.cfg.riv))[Math.floor(r() * 10)].id;
   s.ev = { id, win: null, fail: [] };
   const e = by(EVENTS, id), f = e.fx, L = list(s);
   if (f.dem) demand(s, f.dem, 'b'); if (f.sup) demand(s, f.sup, 's');
@@ -611,5 +618,5 @@ function live(acts) { const l = sortActs(acts), gone = new Set(); l.forEach(a =>
 function fold(acts) { let s = null; live(acts).forEach(a => { try { s = apply(s, a); } catch (e) { if (S.strict) throw e; } }); return s; }
 
 Object.assign(S, { by, clamp, rng, shuffle, G, nat, nm, natList: list, warsOf, sideOf, enemies, occOf, fx, clout, mood, weight, drift, lawChance, spyChance, cabCost, price, raw, quote,
-  costs, vp, ambOk, gdp, taxOf, unrest, calc, tacOk, resOf, odds, focusWhy, at, seat, mapOf, where, fight, apply, fold, live, sortActs, ageOf });
+  costs, vp, ambOk, gdp, taxOf, unrest, calc, tacOk, resOf, odds, focusWhy, at, seat, mapOf, hasRiver, riverAt, where, fight, apply, fold, live, sortActs, ageOf });
 })(typeof window !== 'undefined' ? window : globalThis);

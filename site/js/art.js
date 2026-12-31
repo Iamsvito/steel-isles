@@ -5,7 +5,7 @@ const S = root.SIL, { TILES, PIP, layout, coord } = S;
 S.esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const NC = { red: '#c8372d', blue: '#2563a8', white: '#f7f7f4', orange: '#e07b1a', x: '#8a6a4a' };
 const LINE = { red: '#c8372d', blue: '#2563a8', white: '#7b8a93', orange: '#e07b1a' };
-const FILL = { sea: '#1d6686', field: '#efd274', forest: '#9dbd85', pasture: '#cfdd97', hill: '#dea27a', mount: '#c5bab1', desert: '#efe2c1', gold: '#e6b93f' };
+const FILL = { sea: '#1d6686', field: '#efd274', forest: '#9dbd85', pasture: '#cfdd97', hill: '#dea27a', mount: '#c5bab1', desert: '#efe2c1', gold: '#e6b93f', swamp: '#a7b98f', river: '#74bfdd' };
 const HEX = 'M0-50 43.3-25V25L0 50-43.3 25V-25Z';
 
 /* 每種地形一組符號，中央留給數字片 */
@@ -20,6 +20,7 @@ const SYM = {
   hill: '<g fill="none" stroke="#a2592c" stroke-width="2"><path d="M-33-9q2-13 15-15t15 9q-2 6-8 7M-27-9q3-8 9-8t8 5"/><path d="M8-23q10-9 20 1t6 19q-5 5-10 0M15-19q7-4 11 3t2 11"/><path d="M-26 17q8-8 17 0t13 10q-3 9-17 7t-13-17ZM-19 20q6-4 11 1t5 7"/><path d="M20 15q10-1 11 6t-9 9q-6-2-6-8"/></g>',
   desert: '<g fill="none" stroke="#b79452" stroke-width="2" stroke-linecap="round"><path d="M-32-13q9-9 19-1M-9-25q10-9 21 0M16-12q8-7 17-1M-32 17q9-8 18 0M-5 32q9-8 19 0M19 19q7-6 14 0"/></g><g fill="#b79452">' + [[-22,2],[-28,-2],[24,3],[30,7],[4,-35],[-17,-19],[14,38],[-12,25],[21,-22]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="1.600"/>`).join('') + '</g>',
   gold: '<g stroke="#8a5f0c" stroke-width="3" stroke-linecap="round"><path d="M-27-6-13-26M-13-6-27-26M13 28 27 10M27 28 13 10"/></g><g fill="#8a5f0c"><path d="M-31-24-23-30-20-26-28-20ZM-9-24-17-30-20-26-12-20ZM9 12 17 6 20 10 12 16ZM31 12 23 6 20 10 28 16Z"/></g><g fill="#fff3c4">' + [[14,-26],[25,-14],[-24,14],[-10,30],[4,-36],[33,2]].map(p => `<path transform="translate(${p[0]} ${p[1]})" d="M0-5 1.500-1.500 5 0 1.500 1.500 0 5-1.500 1.500-5 0-1.500-1.500Z"/>`).join('') + '</g>',
+  swamp: '<g fill="#7fb0b8" stroke="#5d8f98" stroke-width="1.200"><ellipse cx="-22" cy="-15" rx="10" ry="4.500"/><ellipse cx="20" cy="-22" rx="8" ry="3.600"/><ellipse cx="24" cy="17" rx="9" ry="4"/><ellipse cx="-19" cy="24" rx="9" ry="4"/></g><g stroke="#5b6f38" stroke-width="2" fill="none" stroke-linecap="round">' + [[-30, -20], [-13, -24], [11, -30], [30, -16], [-30, 14], [-8, 32], [14, 28], [33, 10]].map(a => `<path transform="translate(${a[0]} ${a[1]})" d="M-3 5-4-5M0 5V-8M3 5 5-4"/>`).join('') + '</g>',
   sea: '<g fill="none" stroke="#5fa3bd" stroke-width="1.600" stroke-linecap="round" opacity=".75"><path d="M-28-14q5-5 10 0t10 0M8-27q4-4 8 0t8 0M6 4q5-5 10 0t10 0M-30 12q4-4 8 0t8 0M-8 30q5-5 10 0t10 0"/></g>',
 };
 function defs() { return Object.keys(SYM).map(k => `<symbol id="t-${k}" viewBox="-50 -50 100 100" overflow="visible">${SYM[k]}</symbol>`).join(''); }
@@ -30,24 +31,42 @@ const token = (n, r) => { const hot = n === 6 || n === 8, c = hot ? '#b3261e' : 
 const pawn = (x, y) => `<path transform="translate(${x} ${y})" d="M0-9a3.500 3.500 0 0 1 2 6.300L5 5H-5L-2-2.700A3.500 3.500 0 0 1 0-9Z" fill="#8a5a2b" stroke="#fff" stroke-width="1.200"/>`;
 const PORTCH = { any: '港', wood: '木', brick: '磚', wool: '羊', grain: '麥', ore: '礦' };
 
+/* 河：從邊線中點流向格子中央，再從另一條邊流出去，中間壓在數字片下面，和桌上的紙條一樣 */
+const RIM = S.DIR.map(d => [d[0] * 43.3, d[1] * 37.5]), CUT = [[43.3, -25, 43.3, 25], [0, -50, 43.3, -25], [-43.3, -25, 0, -50], [-43.3, -25, -43.3, 25], [-43.3, 25, 0, 50], [0, 50, 43.3, 25]];
+const stream = l => { const p = l.map(x => { const a = x.i != null && RIM[x.i], b = x.o != null && RIM[x.o]; return a && b ? `M${a}Q0 0 ${b}` : a ? `M${a}L0 0` : b ? `M0 0L${b}` : ''; }).join('');
+  const way = l.filter(x => x.o != null).map(x => { const [u, v] = S.DIR[x.o], a = Math.atan2(v * 37.5, u * 43.3) * 180 / Math.PI; return `<path transform="translate(${RIM[x.o][0] * .74} ${RIM[x.o][1] * .74}) rotate(${a.toFixed(0)})" d="M-2.500-3 1.500 0-2.500 3"/>`; }).join('');
+  return `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${p}" stroke="#0f4d6b" stroke-width="13"/><path d="${p}" stroke="#74bfdd" stroke-width="9"/><g stroke="#0f4d6b" stroke-width="1.800">${way}</g></g>`; };
+
 /* 真實地名：寫在格子上緣，字多就縮小 */
 const place = n => { if (!n) return ''; const l = [...n].length, z = l <= 3 ? 21 : l === 4 ? 19 : 78 / l; return `<text y="${-24 + (21 - z) * .3}" text-anchor="middle" class="pn" font-size="${z.toFixed(1)}" fill="#13222b" stroke="#fff" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${S.esc(n)}</text>`; };
 /* 整張地圖。o: { coord 顯示座標, sel 選中的格, starts, nats 主場對應的國家 id, tap 可點, pad } */
 function mapSVG(m, o) {
   o = o || {}; const L = layout(m.rows), W = 86.6, X = c => c.x * W, Y = c => c.y * 75, w = Math.max(...m.rows) * W, h = (m.rows.length - 1) * 75 + 100, pad = o.pad == null ? 8 : o.pad, nm = o.names === 0 ? null : m.nm && m.nm.some(Boolean) ? m.nm : null, seas = {};
   if (nm && S.atlas) S.atlas.seaLabel(m, L).forEach(([n, k]) => { seas[k] = n; });
+  const R = m.rv && o.river !== 0 ? S.flow(m, L) : {}, tag = {};
+  /* 河名寫在中間那一格的數字片下面，避開有守軍的格子。沼澤沒有數字，就寫在正中間 */
+  if (m.rv && o.river !== 0) m.rv.forEach(v => { const l = v.p.filter(k => R[k] && !tag[k]), q = l.filter(k => !m.c[k].g || o.gone && o.gone[k]), k = q[(q.length - 1) >> 1]; if (k != null && v.n) tag[k] = v.n; });
   const g = L.map(c => { const x = m.c[c.k]; if (x.t === 'x') return ''; const t = x.t ? TILES[x.t] : null, own = o.nats && x.h && x.h !== 'n' ? o.nats[+x.h] : null;
-    return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` data-a="cell" data-v="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}"` : ''}>` +
+    return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` data-a="cell" data-v="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}${R[c.k] ? ' 有河' : ''}"` : ''}>` +
       `<path d="${HEX}" transform="scale(.970)" fill="${t ? FILL[t.k] : 'var(--slot)'}"${t ? '' : ' stroke="var(--line)" stroke-dasharray="5 5"'}/>` + (t ? `<use href="#t-${t.k}" x="-50" y="-50" width="100" height="100"/>` : '') +
       (own ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="${NC[own]}" stroke-width="4.500"${own === 'white' ? ' style="paint-order:stroke"' : ''}/>` : x.h === 'n' ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="#6b5f58" stroke-width="3" stroke-dasharray="7 5"/>` : '') +
+      (R[c.k] ? stream(R[c.k]) : '') +
       (x.n ? token(x.n, 17) : '') + (x.g && !(o.gone && o.gone[c.k]) ? Array.from({ length: x.g }, (_, i) => pawn((i - (x.g - 1) / 2) * 12, x.n ? 32 : 6)).join('') : '') +
       (o.own && o.own[c.k] ? `<path transform="translate(-30 20)" d="M0 0H20L15 6 20 12H0Z" fill="${NC[o.own[c.k]]}" stroke="#1b2a33" stroke-width="1.500"/>` : '') +
       (nm ? (t && t.k !== 'sea' ? place(nm[c.k] || coord(c)) : seas[c.k] ? `<text y="5" text-anchor="middle" class="sn" font-size="${seas[c.k].length > 4 ? 15 : 18}">${S.esc(seas[c.k])}</text>` : '') : o.coord ? `<text y="-30" text-anchor="middle" class="num" font-size="12" ${t && t.k !== 'sea' ? 'fill="#1b2a33" stroke="#fff" stroke-opacity=".82" stroke-width="3.500" paint-order="stroke" stroke-linejoin="round"' : 'fill="#cfe6ee"'}>${coord(c)}</text>` : '') +
       (o.sel === c.k ? `<path d="${HEX}" transform="scale(.950)" fill="none" stroke="var(--act)" stroke-width="6"/>` : '') + '</g>'; }).join('');
+  /* 橋位：河穿過的整條邊線畫成虛線，這裡不能蓋鐵路，要蓋橋 */
+  const cut = {}; if (m.rv && o.river !== 0) Object.keys(R).forEach(k => R[k].forEach(x => [x.i, x.o].forEach(d => { if (d == null) return; const j = S.nextTo(L, +k, d); cut[j == null ? k + 'r' + d : Math.min(k, j) + '-' + Math.max(k, j)] = [+k, d]; })));
+  const span = Object.values(cut).map(([k, d]) => { const e = CUT[d], x = X(L[k]), y = Y(L[k]); return `M${(x + e[0]).toFixed(1)} ${y + e[1]}L${(x + e[2]).toFixed(1)} ${y + e[3]}`; }).join('');
+  /* 河流板塊是一整片，外圍描一圈，擺的時候才認得出來 */
+  const edge = !m.rv || o.river === 0 ? '' : m.rv.filter(v => v.pc).map(v => v.p.filter(k => m.c[k].t !== 's').flatMap((k, i, l) => CUT.map((e, d) => { const j = S.nextTo(L, k, d); return l.includes(j) ? '' : `M${(X(L[k]) + e[0]).toFixed(1)} ${Y(L[k]) + e[1]}L${(X(L[k]) + e[2]).toFixed(1)} ${Y(L[k]) + e[3]}`; })).join('')).join('');
+  const rim = edge ? `<path d="${edge}" fill="none" stroke="#0f4d6b" stroke-width="4.500" stroke-linecap="round"/>` : '';
+  const names = Object.keys(tag).map(k => `<text x="${X(L[k]).toFixed(1)}" y="${Y(L[k]) + (m.c[k].n ? 32 : 6)}" text-anchor="middle" class="rn" font-size="${tag[k].length > 4 ? 11 : 13}">${S.esc(tag[k])}</text>`).join('');
+  const w8 = span ? `<g fill="none" stroke-linecap="round"><path d="${span}" stroke="#0f4d6b" stroke-width="5"/><path d="${span}" stroke="#fff" stroke-width="2.600" stroke-dasharray="1 6.500"/></g>` : '';
   const p = m.p.map(q => { const a = L[q.k], b = L[q.d]; if (!a || !b) return ''; const dx = X(b) - X(a), dy = Y(b) - Y(a), n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
     return `<g transform="translate(${X(a) + ux * 14} ${Y(a) + uy * 14})"><path d="M${-uy * 9} ${ux * 9}L${ux * 28 - uy * 24} ${uy * 28 + ux * 24}M${uy * 9} ${-ux * 9}L${ux * 28 + uy * 24} ${uy * 28 - ux * 24}" stroke="#e9dcc0" stroke-width="3.500" stroke-linecap="round"/><circle r="13" fill="#fff"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#1d6686">${PORTCH[q.t] || '港'}</text></g>`; }).join('');
   const s = (o.starts || []).map((q, i) => { const c = o.nats ? NC[o.nats[i]] : '#c8372d'; return `<g transform="translate(${q.x * W} ${q.y * 75})"><path d="M0 0V-26" stroke="#1b2a33" stroke-width="3" stroke-linecap="round"/><path d="M0-27H22L16-20 22-13H0Z" fill="${c}" stroke="#1b2a33" stroke-width="1.500"/><circle r="4.500" fill="#1b2a33"/></g>`; }).join('');
-  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${p}${s}</svg>`;
+  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${rim}${w8}${names}${p}${s}</svg>`;
 }
 
 /* 北約式兵牌 */
