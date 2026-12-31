@@ -2,6 +2,8 @@
 (function () {
 'use strict';
 const S = window.SIL, St = S.Store, { by, esc, G, GOODS, NATS, AGES, LENS, IGS, CATS, LAWS, TRAITS, TRACKS, FOCUS, BRANCH, UNITS, TERRAIN, TAC_A, TAC_D, TAC, RESULTS, GOALS, PACTS, EVENTS, AMBS, COSTS, STEPS, BOXES, TILES, PIP, PRESETS, SHAPES, NC } = S;
+/* 發佈時網址後面會加版本號，晚點才載的檔案也跟著用同一個 */
+const VER = ((document.currentScript || {}).src || '').split('?')[1] || '';
 const $ = q => document.querySelector(q), wide = matchMedia('(min-width:1000px)');
 const roll100 = () => Math.floor(rnd() * 100), rnd = () => { const a = new Uint32Array(1); try { crypto.getRandomValues(a); return a[0] / 4294967296; } catch (e) { return Math.random(); } }, seed = () => Math.floor(rnd() * 2147483647), d6 = () => 1 + Math.floor(rnd() * 6);
 const sg = v => v > 0 ? '+' + v : String(v).replace('-', '−'), map = (l, f) => l.map(f).join('');
@@ -291,7 +293,7 @@ function report(s, x) {
 /* ---------- 地圖 ---------- */
 const THEATRES = S.THEATRES || [], thOf = id => THEATRES.find(t => t.id === id), preOf = id => PRESETS.find(p => p.id === id) || thOf(id);
 /* 真實地圖要用的大檔案，用到才載 */
-let worldP = null; const loadWorld = () => S.WORLD ? Promise.resolve(true) : worldP || (worldP = new Promise(ok => { const e = document.createElement('script'); e.src = 'js/world.js'; e.onload = () => ok(true); e.onerror = () => { worldP = null; e.remove(); ok(false); }; document.head.append(e); }));
+let worldP = null; const loadWorld = () => S.WORLD ? Promise.resolve(true) : worldP || (worldP = new Promise(ok => { const e = document.createElement('script'); e.src = 'js/world.js' + (VER && '?' + VER); e.onload = () => ok(true); e.onerror = () => { worldP = null; e.remove(); ok(false); }; document.head.append(e); }));
 const view = () => `<div class="seg mini view" role="group" aria-label="地圖樣式"><button data-a="view" data-v="tile" class="${U.view === 'tile' ? 'on' : ''}" aria-pressed="${U.view === 'tile'}">板塊</button><button data-a="view" data-v="real" class="${U.view === 'real' ? 'on' : ''}" aria-pressed="${U.view === 'real'}">真實地形</button></div>`;
 /* 一張地圖：板塊圖或真實地形。太寬的在手機上可以左右滑 */
 function mapBox(m, kind, o) {

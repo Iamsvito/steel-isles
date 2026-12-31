@@ -6,7 +6,7 @@ const { device, same, next } = require('./devices');
   for (const u of HOSTS) {
     const t = Date.now(), a = device('甲', [u], { real: true }); a.St.create({ name: '連線體檢', len: 'blitz', seed: 3, nats: ['red', 'blue'].map((id, i) => ({ id, name: '甲乙'[i], trait: 'land' })) }); const code = a.St.share();
     const b = device('乙', [u], { real: true, hash: '#' + code }); let ok = await same([a, b], 20).catch(() => false); const ms = Date.now() - t; if (ok) { next(b); ok = await same([a, b], 10); }
-    [a, b].forEach(d => d.St.net && d.St.net.end()); console.log(`${ok ? '✓' : '✗'} ${u}${ok ? ` 加入花了 ${(ms / 1000).toFixed(1)} 秒` : ' 連不上或傳不過去'}`); if (ok) good++;
+    const up = a.St.net && a.St.net.on(); [a, b].forEach(d => d.St.net && d.St.net.end()); console.log(`${ok ? '✓' : '✗'} ${u}${ok ? ` 加入花了 ${(ms / 1000).toFixed(1)} 秒` : up ? ' 連上了，但訊息傳不過去' : ' 連不上'}`); if (ok) good++;
   }
   console.log(`${HOSTS.length} 台裡有 ${good} 台可用`); process.exit(good ? 0 : 1);
 })();
