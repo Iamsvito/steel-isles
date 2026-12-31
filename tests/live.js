@@ -1,5 +1,5 @@
 /* 真的公用訊息伺服器還在不在：用網站的程式，兩台裝置各走一台伺服器開房、加入、按一步。
-   只是體檢，不影響發佈：三台裡有一台通就能玩。node tests/live.js */
+   只是體檢，不影響發佈：有一台通就能玩。node tests/live.js */
 const { device, same, next } = require('./devices');
 (async () => {
   const HOSTS = device('看名單', []).S.Net.HOSTS; let good = 0;

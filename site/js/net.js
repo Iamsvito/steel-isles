@@ -4,7 +4,8 @@
 (function (root) {
 'use strict';
 const S = root.SIL, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LEN = 6;
-const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+/* 後兩台走 443 埠：學校和公司的網路常常只放行這個 */
+const HOSTS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt', 'wss://iot.coreflux.cloud/mqtt'];
 const enc = new TextEncoder(), dec = new TextDecoder(), rnd = n => root.crypto.getRandomValues(new Uint8Array(n)), sub = root.crypto && root.crypto.subtle;
 const good = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, LEN), fresh = () => { let s = ''; while (s.length < LEN) { const b = rnd(1)[0]; if (b < 248) s += ABC[b % 31]; } return s; };
 const cat = (...l) => { const o = new Uint8Array(l.reduce((a, x) => a + x.length, 0)); let i = 0; l.forEach(x => { o.set(x, i); i += x.length; }); return o; };

@@ -428,7 +428,7 @@ function rules() {
 const roomURL = () => location.origin + location.pathname + '#' + St.room;
 const qr = t => { const q = S.qr(t, { minCorrectionLevel: 1 }); let d = ''; for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) d += `M${x} ${y}h1v1h-1z`; return `<svg class="qr" viewBox="-3 -3 ${q.size + 6} ${q.size + 6}" role="img" aria-label="加入房間的 QR 碼" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${q.size + 6}" height="${q.size + 6}" fill="#fff"/><path d="${d}" fill="#13222b"/></svg>`; };
 function roomSheet(s, close) {
-  if (!St.room) return `${close}<h2>找朋友一起玩</h2><p>開一個房間，朋友用手機掃 QR 碼或打開連結就能一起操作，不用註冊。沒有房主，誰先離開、誰的手機鎖了螢幕都沒關係，回來會自動補上。</p>${btn('share', null, '開房間', 'go full')}<p class="hint">同步要經過公用的訊息伺服器（EMQX、HiveMQ、Mosquitto）。內容用房號加密，但拿到房號的人都能操作，所以只傳給一起玩的人。</p>`;
+  if (!St.room) return `${close}<h2>找朋友一起玩</h2><p>開一個房間，朋友用手機掃 QR 碼或打開連結就能一起操作，不用註冊。沒有房主，誰先離開、誰的手機鎖了螢幕都沒關係，回來會自動補上。</p>${btn('share', null, '開房間', 'go full')}<p class="hint">同步要經過公用的訊息伺服器（EMQX、HiveMQ、Eclipse、Coreflux）。內容用房號加密，但拿到房號的人都能操作，所以只傳給一起玩的人。</p>`;
   const N = St.net, on = N && N.on(), l = N ? [...N.peers.values()] : [], nmz = i => s && s.N[i] ? who(s, i) : '總部';
   return `${close}<h2>房間 ${St.room}</h2>${qr(roomURL())}<p class="center">掃這個 QR 碼，或在首頁輸入房號</p><div class="r wrap mid">${btn('copy', 'room', '複製連結', 'go')}${navigator.share ? btn('sendroom', null, '傳給朋友', 'bt') : ''}</div>
   <p class="lab">${on ? `現在有 ${l.length + 1} 台裝置在線` : '正在連線，連上就會自動同步'}</p><ul class="peers"><li>${nmz(U.me)}<small>這台</small></li>${map(l, p => `<li>${nmz(p.n)}</li>`)}</ul>${!on && N && Date.now() - N.t0 > 15000 ? '<p class="warn">一直連不上的話，可能是學校或公司的網路擋住了，換成手機網路試試。動作都存在這台裝置，連上就會補傳。</p>' : ''}
@@ -558,7 +558,7 @@ setInterval(() => { const c = $('#clock'); if (!c) return; const l = Math.max(0,
 /* ---------- 啟動 ---------- */
 $('#defs').innerHTML = S.artDefs();
 U.me = St.LS.get('me');
-const boot = d => { if (d && d.u) { ['tab', 'page', 'nat', 'seg', 'setup', 'bt', 'dp', 'ws', 'cart'].forEach(k => { if (d.u[k] !== undefined) U[k] = d.u[k]; }); } setInterval(() => { if (St.wait) paint(); }, 4000);
+const boot = d => { if (d && d.u) { ['tab', 'page', 'nat', 'seg', 'setup', 'bt', 'dp', 'ws', 'cart'].forEach(k => { if (d.u[k] !== undefined) U[k] = d.u[k]; }); } setInterval(() => { if (St.wait || (St.net && !St.net.on())) paint(); }, 4000);
   St.start(why => { if (why === 'open' && St.room && St.state && !U.me && !St.state.over && St.LS.get('asked') !== St.room) { St.LS.set('asked', St.room); if (St.net && !St.own.length) U.sheet = { k: 'who' }; } if (why === 'remote' && St.state && St.state.step === 'C' && !U.me) U.nat = null; paint(); }); paint(); };
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ u: { tab: U.tab, page: U.page, nat: U.nat, seg: U.seg, setup: U.setup, bt: U.bt, dp: U.dp, ws: U.ws, cart: U.cart } }));
