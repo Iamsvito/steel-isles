@@ -81,13 +81,15 @@ function marks(c, o, X, Y, r, k, L) {
   if (o.rob != null) put(S.ROB, X(o.rob) + 25 * z, Y(o.rob) + 12 * z, 1.3 * z, '#1b2a33', '#fff', 4);
   Object.keys(o.stop || {}).forEach(i => { const x = X(+i) - 26 * z, y = Y(+i) + 10 * z; c.beginPath(); c.arc(x, y, 11 * z, 0, 7); c.fillStyle = '#1b2a33'; c.fill(); c.lineWidth = 2 * z; c.strokeStyle = '#fff'; c.stroke(); c.font = `700 ${13 * z}px "PingFang TC","Noto Sans TC",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('停', x, y); });
   ringOf(o.mv, '#fff3b0', 5);
+  /* 可以點的邊線畫在城鎮下面 */
+  (o.dots || []).filter(q => q.x1 != null).forEach(q => { const [a, b] = at({ x: q.x1 * .8 + q.x2 * .2, y: q.y1 * .8 + q.y2 * .2 }), [d, e] = at({ x: q.x1 * .2 + q.x2 * .8, y: q.y1 * .2 + q.y2 * .8 }); c.lineCap = 'round'; [['#a31c78', 18], ['#fff', 9]].forEach(([s, w]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.strokeStyle = s; c.lineWidth = Math.max(w / 3, w * z); c.stroke(); }); });
   (o.sites || []).forEach(q => { const [x, y] = at(q), w = q.n === 'white', s = (o.hs || .62) * z; put(S.HOUSE[q.k], x, y, s, S.NC[q.n], w ? dark : '#fff', w ? 4 : 6); if (q.cap) put(S.STAR, x, y + (q.k === 'city' ? 11 : 6) * s, s, w ? dark : '#fff'); if (q.o) put(S.FLAG, x + (q.k === 'city' ? 18 : 6) * s, y - 6 * s, s, S.NC[q.o], dark, 4); });
 }
 /* 圓圈和可以點的地方，畫在最上面 */
 function extras(c, o, X, Y, r, k, L) {
   const z = k / 86.6, at = q => [X(0) + (q.x - L[0].x) * k, Y(0) + (q.y - L[0].y) * k * R3];
   if (o.at) { const [x, y] = at(o.at); c.beginPath(); c.arc(x, y, 23 * z, 0, 7); c.lineWidth = 4; c.strokeStyle = '#ff9ad3'; c.stroke(); }
-  (o.dots || []).forEach(q => { const [x, y] = at(q); if (q.x1 != null) { const [a, b] = at({ x: q.x1 * .8 + q.x2 * .2, y: q.y1 * .8 + q.y2 * .2 }), [d, e] = at({ x: q.x1 * .2 + q.x2 * .8, y: q.y1 * .2 + q.y2 * .8 }); c.lineCap = 'round'; [['#a31c78', 18], ['#fff', 9]].forEach(([s, w]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.strokeStyle = s; c.lineWidth = Math.max(w / 3, w * z); c.stroke(); }); return; } c.beginPath(); c.arc(x, y, Math.max(6, (o.dr || 10) * z), 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = Math.max(3, 4 * z); c.strokeStyle = '#a31c78'; c.stroke(); });
+  (o.dots || []).filter(q => q.x1 == null).forEach(q => { const [x, y] = at(q); c.beginPath(); c.arc(x, y, Math.max(6, (o.dr || 10) * z), 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = Math.max(3, 4 * z); c.strokeStyle = '#a31c78'; c.stroke(); });
 }
 const hit = (cv, x, y) => { const v = cv.view; if (!v) return -1; let b = -1, d = (v.k * .56) ** 2; v.L.forEach((_, i) => { const e = (v.X(i) - x) ** 2 + (v.Y(i) - y) ** 2; if (e < d) { d = e; b = i; } }); return b; };
 S.atlas = { draw, hit, fit, seaLabel, onload: f => { ask = f; } };
