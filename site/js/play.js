@@ -241,7 +241,8 @@ function goBar(s, c) {
 /* 畫地圖要的東西：板塊圖和真實地形用同一份 */
 function over(s, c) {
   const m = S.mapOf(s), V = S.verts(s), own = {}, real = {}; m.c.forEach((_, k) => { if (s.own[k] && s.own[k] !== '-') own[k] = s.own[k]; const h = S.holder(s, k); if (h) real[k] = h; });
-  const w = Math.max(...m.rows), px = (K.wide.matches ? Math.max(360, innerWidth - 440) : innerWidth) * U.zoom / w, dr = Math.min(20, Math.max(9, 8 * 86.6 / px)), hs = Math.min(1.05, Math.max(.74, 23 * 86.6 / px / 36));
+  const w = Math.max(...m.rows), ar = w / ((m.rows.length - 1) * .866 + 1.155), /* 一格在畫面上有多寬，算法和 site.css 的 .mapin 一樣 */
+    px = (K.wide.matches ? Math.min(Math.max(360, innerWidth - 420), (innerHeight - 172) * ar) : Math.min(innerWidth, innerHeight * .44 * ar)) * U.zoom / w, dr = Math.min(20, Math.max(9, 8 * 86.6 / px)), hs = Math.min(1.05, Math.max(.74, 23 * 86.6 / px / 36));
   return { nats: s.order, own, real, gone: s.gone, mob: s.mob, rob: s.rob, stop: s.stop, coord: 1, tap: 'map', pad: 14, few: px < 50, /* 手機上格子太小，地名等放大或點到再寫 */ sites: Object.keys(s.sites || {}).map(v => Object.assign({ x: V[v].x, y: V[v].y }, s.sites[v])), dots: c.dots, mark: c.mark, lit: c.lit, sel: c.sel ? c.sel.h : null, at: c.at, dr, hs };
 }
 function stage(s, c) {
