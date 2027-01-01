@@ -399,7 +399,7 @@ const H = {
         amb: [pool[(i * 2) % pool.length], pool[(i * 2 + 1) % pool.length]], pick: null, ambOk: false, hist: [] };
       if (blitz) Object.assign(s.N[x.id].laws, { econ: 'inter', soc: 'fact' });
     });
-    if (d.v3) { open3(s, d); if (d.grace != null) s.cfg.grace = clamp(d.grace | 0, 0, 3); if (d.pc && S.core.B && verts(s)) S.core.B.open(s, 1); }
+    if (d.v3) { open3(s, d); if (d.grace != null) s.cfg.grace = clamp(d.grace | 0, 0, 3); if (d.pc && S.core.B && verts(s)) S.core.B.open(s, 1, d.pc); }
     titles(s);
     say(s, 'gold', `「${s.name}」開局，${s.order.length} 個列強登場。`);
     return s;
@@ -511,7 +511,7 @@ const H = {
   map(s, d, a) { if (firm(s) && !myMap(s, a.w)) return s;
     /* 3.0：形狀一樣的地圖只是改板塊或數字，城鎮和旗子留著；形狀不同就全部收回，重放一次 */
     if (v3(s)) { const a = mapOf(s), o = a && a.rows.join(), b = S.decode && S.decode(d.code); if (b && o === b.rows.join()) { s.map = d.code; const V = verts(s); Object.keys(s.sites).forEach(v => { if (!s.sites[v].o && !V[v].c.some(x => dryland(b.c[x]))) delete s.sites[v]; }); if (pc(s)) S.core.B.remap(s); return s; } if (s.step !== 'S' && a) return s; s.sites = {}; }
-    s.map = d.code || null; s.own = {}; s.gone = {}; if (s.cfg.pc && S.core.B) { S.core.B.open(s, 1); if (!verts(s)) delete s.cfg.pc; } return s; },
+    s.map = d.code || null; s.own = {}; s.gone = {}; if (s.cfg.pc && S.core.B) { S.core.B.open(s, 1, s.cfg.pc); if (!verts(s)) delete s.cfg.pc; } return s; },
   /* 替進行中的地圖標上河：格子和旗子都不動，舊戰局才能中途加河 */
   riv(s, d, x) { if (firm(s) && !myMap(s, x.w)) return s; const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; if (pc(s)) S.core.B.remap(s); say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
   /* 在地圖上插旗：只是標記誰控制哪一格，棋盤才是準的 */
@@ -639,7 +639,7 @@ const H = {
   /* 舊戰局升級：錢先填手上有的，城鎮再慢慢放上地圖 */
   v3(s, d, a) { if (s.over) return s; if (d.mv) s.cfg.mv = 1; if (v3(s)) { if (d.v3 > 1) s.cfg.v3 = 2;
     /* 玩到一半，把鐵路和部隊也放到地圖上：有人玩的國家都同意才換 */
-    if (d.pc && !s.cfg.pc && S.core.B && verts(s) && !s.duel) { s.pcv = s.pcv || {}; (Array.isArray(d.n) ? d.n : []).forEach(i => { if (s.N[i] && s.who[i] && mine3(s, i, a)) s.pcv[i] = 1; }); if (s.order.filter(i => s.who[i]).every(i => s.pcv[i])) { delete s.pcv; S.core.B.open(s, 2); say(s, 'gold', '從這裡開始，鐵路、航線和部隊也放到地圖上。'); } } return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
+    if (d.pc && !s.cfg.pc && S.core.B && verts(s) && !s.duel) { s.pcv = s.pcv || {}; (Array.isArray(d.n) ? d.n : []).forEach(i => { if (s.N[i] && s.who[i] && mine3(s, i, a)) s.pcv[i] = 1; }); if (s.order.filter(i => s.who[i]).every(i => s.pcv[i])) { delete s.pcv; S.core.B.open(s, 2, d.pc); say(s, 'gold', '從這裡開始，鐵路、航線和部隊也放到地圖上。'); } } return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
   /* 認領國家：set = { 國: 裝置或 null } */
   who(s, d, a) {
     if (!v3(s) || !d.set) return s; if (!firm(s)) { for (const i in d.set) if (s.N[i]) s.who[i] = d.set[i] ? String(d.set[i]).slice(0, 16) : null; return step3(s, d.seed); }

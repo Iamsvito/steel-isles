@@ -142,7 +142,7 @@ Object.assign(A, {
   fix4() { U.sheet = null; U.sel = null; U.mode = { k: 'fix', n: me(St.state), w: null }; U.tab = 'map'; K.paint(); topNow(); }, fixk(k) { U.mode.w = U.mode.w === k ? null : k; K.paint(); },
   undo1(q) { const s = St.state, n = me(s), t = String(q.i)[0], x = +String(q.i).slice(1); if (t === 'e') act('lift', { n, e: x }); else if (t === 'v') { const a = B.all(s, n).find(i => s.men[i].v === x); act('lift', a ? { n, i: a } : { n, v: x }); } else { const l = B.inHex(s, x).filter(i => s.men[i].n === n).sort((a, b) => ORD.indexOf(s.men[a].k) - ORD.indexOf(s.men[b].k)); act('lift', l.length ? { n, i: l[l.length - 1] } : { n, c: x }); } K.paint(); },
   /* 玩到一半，換成棋子也在地圖上 */
-  up4(v) { const s = St.state; U.sheet = null; if (v) act('v3', { v3: 2, mv: 1, pc: 1, n: mine() }); else St.LS.set('no4', St.gid); if (v && St.state.cfg.pc) toast('照數字先放好了。跟桌上不一樣的，到「國家」頁改。'); else if (v) toast('等其他人也同意。'); K.paint(); topNow(); },
+  up4(v) { const s = St.state; U.sheet = null; if (v) act('v3', { v3: 2, mv: 1, pc: 2, n: mine() }); else St.LS.set('no4', St.gid); if (v && St.state.cfg.pc) toast('照數字先放好了。跟桌上不一樣的，到「國家」頁改。'); else if (v) toast('等其他人也同意。'); K.paint(); topNow(); },
 });
 Object.assign(K, { field: { on, mode, setup, placed, build, techs, onHex, raid, defend, result, gifts, left, force } }); K.PANEL.raid = raid;
 })();

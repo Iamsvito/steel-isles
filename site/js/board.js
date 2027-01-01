@@ -329,7 +329,7 @@ function arrange(s, n) {
     const from = new Map(), q = [], go = (v, p, d) => { if (!from.has(v)) { from.set(v, p); q.push([v, d]); } }; T.forEach(v => go(v, null, 0)); ways(s, n, ['ship']).forEach(e => { go(g.E[e].a, null, 0); go(g.E[e].b, null, 0); }); let top = 0, end = null;
     while (q.length) { const [v, d] = q.shift(); if (d) g.V[v].c.filter(g.land).forEach(c => { const gain = Math.min(9, far[c] == null ? 9 : far[c]) - d * 1.1; if (gain > top + .01) { top = gain; end = v; } }); if (d > 7 || d && shut(s, n, v)) continue; g.ev[v].forEach(i => { const e = g.E[i]; if (e.wet && !s.way[i]) go(e.a === v ? e.b : e.a, [v, i], d + 1); }); }
     let e = null; while (end != null && from.get(end)) { e = from.get(end)[1]; end = from.get(end)[0]; } return e; };
-  for (let i = 0; i < 20 && credit(s, n, 'ship') === 'ship'; i++) { const to = overseas(); if (to != null && !wayWhy(s, n, to, 'ship') && use('ship', { e: to })) continue; const l = spots(s, n, 'ship').map(x => g.E[x.e]).sort((a, b) => b.wet - a.wet || a.dry - b.dry || a.i - b.i); if (!l.length || !use('ship', { e: l[0].i })) break; }
+  for (let i = 0; i < 20 && credit(s, n, 'ship') === 'ship'; i++) { const to = s.cfg.pc > 1 ? overseas() : null; if (to != null && !wayWhy(s, n, to, 'ship') && use('ship', { e: to })) continue; const l = spots(s, n, 'ship').map(x => g.E[x.e]).sort((a, b) => b.wet - a.wet || a.dry - b.dry || a.i - b.i); if (!l.length || !use('ship', { e: l[0].i })) break; }
   ['l3', 'l2', 'l1'].forEach(k => { for (let i = 0; i < 6 && credit(s, n, k) === k; i++) { const l = spots(s, n, k).sort((a, b) => g.V[cap].c.includes(b.c) - g.V[cap].c.includes(a.c) || bodies(s, b.c, n) - bodies(s, a.c, n) || (S.PIP[g.m.c[b.c].n] || 0) - (S.PIP[g.m.c[a.c].n] || 0) || a.c - b.c); if (!l.length || !use(k, { c: l[0].c })) break; } });
   for (let i = 0; i < 6 && credit(s, n, 'air'); i++) if (!use('air', { v: cap })) break;
 }
@@ -341,9 +341,10 @@ function tally(s) {
 }
 /* 開局每國有哪些棋子 */
 const kit = (s, i) => { const blitz = s.cfg.len === 'blitz', T = S.TRAITS[s.N[i].trait], b = { rail: (blitz ? 6 : 3) + (T.rail || 0), l2: blitz ? 2 : 1, l1: (blitz ? 2 : 1) + (T.army || 0) }; if (b.l1 > MAX.l1) { b.l1--; b.l2--; b.l3 = 1; } /* 新兵師的圓片只有 2 片：多的那 1 級，改成把一支正規師換成精銳師 */ if (T.ship) b.ship = T.ship; if (blitz) b.air = 1; return b; };
-/* start：1 新開的局，棋子先放在袋子裡；2 玩到一半換過來的，照軍力和鐵路的數字先擺上去，再自己改 */
-function open(s, start) {
-  s.cfg.pc = 1; const was = Object.fromEntries(s.order.map(i => [i, { army: s.N[i].army, ship: s.N[i].ship, rail: s.N[i].rail || 0 }])); Object.assign(s, { way: {}, men: {}, dig: {}, bag: {}, did: {}, pir: null, dead: {}, bomb: {}, uid: 0, went: null });
+/* start：1 新開的局，棋子先放在袋子裡；2 玩到一半換過來的，照軍力和鐵路的數字先擺上去，再自己改。
+   ver：1 是剛出來的那幾分鐘，幫忙放航線還不會挑方向；2 會往有用的陸地開 */
+function open(s, start, ver) {
+  s.cfg.pc = ver > 1 ? 2 : 1; const was = Object.fromEntries(s.order.map(i => [i, { army: s.N[i].army, ship: s.N[i].ship, rail: s.N[i].rail || 0 }])); Object.assign(s, { way: {}, men: {}, dig: {}, bag: {}, did: {}, pir: null, dead: {}, bomb: {}, uid: 0, went: null });
   s.order.forEach(i => { if (start === 1 || s.step === 'S') { s.bag[i] = kit(s, i); return; } const N = s.N[i], w = was[i], b = s.bag[i] = { rail: Math.max(3, Math.min(MAX.rail, w.rail)) }; if (w.ship) b.ship = Math.min(MAX.ship, w.ship);
     /* 軍力拆成部隊：先用正規師和新兵師，不夠再用精銳師、裝甲師 */
     let v = w.army; const set = (k, n) => { const c = Math.min(n, Math.floor(v / POW[k])); if (c > 0) { b[k] = c; v -= c * POW[k]; } }; if (v > 6 && N.p >= 3) set('l3', 2); if (v > 6 && s.age > 1) set('arm', Math.min(5, Math.ceil((v - 6) / 3))); set('l2', v > 2 ? Math.min(2, Math.floor((v - 1) / 2)) || 1 : v === 2 ? 1 : 0); set('l1', 99);
