@@ -39,6 +39,11 @@ const stream = l => { const p = l.map(x => { const a = x.i != null && RIM[x.i], 
 
 /* 真實地名：寫在格子上緣，字多就縮小 */
 const place = n => { if (!n) return ''; const l = [...n].length, z = l <= 3 ? 21 : l === 4 ? 19 : 78 / l; return `<text y="${-24 + (21 - z) * .3}" text-anchor="middle" class="pn" font-size="${z.toFixed(1)}" fill="#13222b" stroke="#fff" stroke-opacity=".9" stroke-width="5" paint-order="stroke" stroke-linejoin="round">${S.esc(n)}</text>`; };
+/* 城鎮：村莊是小房子，城市是大房子，首都有星星。被佔的插著對方的旗 */
+const HOUSE = { town: 'M0-19 18-3V19H-18V-3Z', city: 'M-12-26 5-10V0H30V26H-29V-10Z' }, STAR = 'M0-9 2.600-3 9-3 4 1.200 6 8 0 4-6 8-4 1.200-9-3-2.600-3Z', FLAG = 'M0 0V-30M0-30H24L18-22 24-14H0', ROB = 'M0-15a6 6 0 0 1 3.400 10.800L8 9H-8L-3.400-4.200A6 6 0 0 1 0-15Z';
+const house = (q, x, y, z) => { const dark = '#13222b', w = q.n === 'white'; return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${z || .62})"><path d="${HOUSE[q.k]}" fill="${NC[q.n]}" stroke="${w ? dark : '#fff'}" stroke-width="${w ? 4 : 5}" stroke-linejoin="round" paint-order="stroke"/>${q.cap ? `<path transform="translate(0 ${q.k === 'city' ? 11 : 6})" d="${STAR}" fill="${w ? dark : '#fff'}"/>` : ''}${q.o ? `<g transform="translate(${q.k === 'city' ? 18 : 6} -6)"><path d="${FLAG}" fill="${NC[q.o]}" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/></g>` : ''}</g>`; };
+/* 一張小圖：房子 */
+const houseIcon = (k, n) => `<svg class="hs" viewBox="-36 -36 72 72" aria-hidden="true">${house({ k, n: n || 'red' }, 0, k === 'city' ? 0 : 0, 1)}</svg>`;
 /* 整張地圖。o: { coord 顯示座標, sel 選中的格, starts, nats 主場對應的國家 id, tap 可點, pad } */
 function mapSVG(m, o) {
   o = o || {}; const L = layout(m.rows), W = 86.6, X = c => c.x * W, Y = c => c.y * 75, w = Math.max(...m.rows) * W, h = (m.rows.length - 1) * 75 + 100, pad = o.pad == null ? 8 : o.pad, nm = o.names === 0 ? null : m.nm && m.nm.some(Boolean) ? m.nm : null, seas = {};
@@ -46,14 +51,16 @@ function mapSVG(m, o) {
   const R = m.rv && o.river !== 0 ? S.flow(m, L) : {}, tag = {};
   /* 河名寫在中間那一格的數字片下面，避開有守軍的格子。沼澤沒有數字，就寫在正中間 */
   if (m.rv && o.river !== 0) m.rv.forEach(v => { const l = v.p.filter(k => R[k] && !tag[k]), q = l.filter(k => !m.c[k].g || o.gone && o.gone[k]), k = q[(q.length - 1) >> 1]; if (k != null && v.n) tag[k] = v.n; });
+  const gd = k => o.mob && o.mob[k] ? o.mob[k].g : o.gone && o.gone[k] ? 0 : m.c[k].g;
   const g = L.map(c => { const x = m.c[c.k]; if (x.t === 'x') return ''; const t = x.t ? TILES[x.t] : null, own = o.nats && x.h && x.h !== 'n' ? o.nats[+x.h] : null;
-    return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` data-a="cell" data-v="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}${R[c.k] ? ' 有河' : ''}"` : ''}>` +
+    return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` ${o.tap === 'map' ? 'data-k' : 'data-a="cell" data-v'}="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}${R[c.k] ? ' 有河' : ''}"` : ''}>` +
       `<path d="${HEX}" transform="scale(.970)" fill="${t ? FILL[t.k] : 'var(--slot)'}"${t ? '' : ' stroke="var(--line)" stroke-dasharray="5 5"'}/>` + (t ? `<use href="#t-${t.k}" x="-50" y="-50" width="100" height="100"/>` : '') +
       (own ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="${NC[own]}" stroke-width="4.500"${own === 'white' ? ' style="paint-order:stroke"' : ''}/>` : x.h === 'n' ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="#6b5f58" stroke-width="3" stroke-dasharray="7 5"/>` : '') +
       (R[c.k] ? stream(R[c.k]) : '') +
-      (x.n ? token(x.n, 17) : '') + (x.g && !(o.gone && o.gone[c.k]) ? Array.from({ length: x.g }, (_, i) => pawn((i - (x.g - 1) / 2) * 12, x.n ? 32 : 6)).join('') : '') +
+      (x.n ? token(x.n, 17) : '') + (gd(c.k) ? Array.from({ length: gd(c.k) }, (_, i) => pawn((i - (gd(c.k) - 1) / 2) * 12, x.n ? 32 : 6)).join('') : '') +
+      (o.rob === c.k ? `<path transform="translate(25 12) scale(1.300)" d="${ROB}" fill="#1b2a33" stroke="#fff" stroke-width="2"/>` : '') + (o.stop && o.stop[c.k] ? '<g transform="translate(-26 10)"><circle r="11" fill="#1b2a33" stroke="#fff" stroke-width="2"/><text y="4.500" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">停</text></g>' : '') +
       (o.own && o.own[c.k] ? `<path transform="translate(-30 20)" d="M0 0H20L15 6 20 12H0Z" fill="${NC[o.own[c.k]]}" stroke="#1b2a33" stroke-width="1.500"/>` : '') +
-      (nm ? (t && t.k !== 'sea' ? place(nm[c.k] || coord(c)) : seas[c.k] ? `<text y="5" text-anchor="middle" class="sn" font-size="${seas[c.k].length > 4 ? 15 : 18}">${S.esc(seas[c.k])}</text>` : '') : o.coord ? `<text y="-30" text-anchor="middle" class="num" font-size="12" ${t && t.k !== 'sea' ? 'fill="#1b2a33" stroke="#fff" stroke-opacity=".82" stroke-width="3.500" paint-order="stroke" stroke-linejoin="round"' : 'fill="#cfe6ee"'}>${coord(c)}</text>` : '') +
+      (nm ? (t && t.k !== 'sea' ? o.few && o.sel !== c.k ? '' : place(nm[c.k] || coord(c)) : seas[c.k] ? `<text y="5" text-anchor="middle" class="sn" font-size="${seas[c.k].length > 4 ? 15 : 18}">${S.esc(seas[c.k])}</text>` : '') : o.coord ? `<text y="-30" text-anchor="middle" class="num" font-size="12" ${t && t.k !== 'sea' ? 'fill="#1b2a33" stroke="#fff" stroke-opacity=".82" stroke-width="3.500" paint-order="stroke" stroke-linejoin="round"' : 'fill="#cfe6ee"'}>${coord(c)}</text>` : '') +
       (o.sel === c.k ? `<path d="${HEX}" transform="scale(.950)" fill="none" stroke="var(--act)" stroke-width="6"/>` : '') + '</g>'; }).join('');
   /* 橋位：河穿過的整條邊線畫成虛線，這裡不能蓋鐵路，要蓋橋 */
   const cut = {}; if (m.rv && o.river !== 0) Object.keys(R).forEach(k => R[k].forEach(x => [x.i, x.o].forEach(d => { if (d == null) return; const j = S.nextTo(L, +k, d); cut[j == null ? k + 'r' + d : Math.min(k, j) + '-' + Math.max(k, j)] = [+k, d]; })));
@@ -61,12 +68,15 @@ function mapSVG(m, o) {
   /* 河流板塊是一整片，外圍描一圈，擺的時候才認得出來 */
   const edge = !m.rv || o.river === 0 ? '' : m.rv.filter(v => v.pc).map(v => v.p.filter(k => m.c[k].t !== 's').flatMap((k, i, l) => CUT.map((e, d) => { const j = S.nextTo(L, k, d); return l.includes(j) ? '' : `M${(X(L[k]) + e[0]).toFixed(1)} ${Y(L[k]) + e[1]}L${(X(L[k]) + e[2]).toFixed(1)} ${Y(L[k]) + e[3]}`; })).join('')).join('');
   const rim = edge ? `<path d="${edge}" fill="none" stroke="#0f4d6b" stroke-width="4.500" stroke-linecap="round"/>` : '';
-  const names = Object.keys(tag).map(k => `<text x="${X(L[k]).toFixed(1)}" y="${Y(L[k]) + (m.c[k].n ? 32 : 6)}" text-anchor="middle" class="rn" font-size="${tag[k].length > 4 ? 11 : 13}">${S.esc(tag[k])}</text>`).join('');
+  const names = o.few ? '' : Object.keys(tag).map(k => `<text x="${X(L[k]).toFixed(1)}" y="${Y(L[k]) + (m.c[k].n ? 32 : 6)}" text-anchor="middle" class="rn" font-size="${tag[k].length > 4 ? 11 : 13}">${S.esc(tag[k])}</text>`).join('');
   const w8 = span ? `<g fill="none" stroke-linecap="round"><path d="${span}" stroke="#0f4d6b" stroke-width="5"/><path d="${span}" stroke="#fff" stroke-width="2.600" stroke-dasharray="1 6.500"/></g>` : '';
   const p = m.p.map(q => { const a = L[q.k], b = L[q.d]; if (!a || !b) return ''; const dx = X(b) - X(a), dy = Y(b) - Y(a), n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
     return `<g transform="translate(${X(a) + ux * 14} ${Y(a) + uy * 14})"><path d="M${-uy * 9} ${ux * 9}L${ux * 28 - uy * 24} ${uy * 28 + ux * 24}M${uy * 9} ${-ux * 9}L${ux * 28 + uy * 24} ${uy * 28 - ux * 24}" stroke="#e9dcc0" stroke-width="3.500" stroke-linecap="round"/><circle r="13" fill="#fff"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#1d6686">${PORTCH[q.t] || '港'}</text></g>`; }).join('');
   const s = (o.starts || []).map((q, i) => { const c = o.nats ? NC[o.nats[i]] : '#c8372d'; return `<g transform="translate(${q.x * W} ${q.y * 75})"><path d="M0 0V-26" stroke="#1b2a33" stroke-width="3" stroke-linecap="round"/><path d="M0-27H22L16-20 22-13H0Z" fill="${c}" stroke="#1b2a33" stroke-width="1.500"/><circle r="4.500" fill="#1b2a33"/></g>`; }).join('');
-  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${rim}${w8}${names}${p}${s}</svg>`;
+  /* 亮起來的格子：這回合有產出，或可以點的目標 */
+  const lit = Object.keys(o.lit || {}).map(k => `<path class="lit" d="${HEX}" transform="translate(${X(L[k])} ${Y(L[k])}) scale(.930)"/>`).join(''), mark = Object.keys(o.mark || {}).map(k => `<path class="mark" d="${HEX}" transform="translate(${X(L[k])} ${Y(L[k])}) scale(.930)"/>`).join('');
+  const towns = (o.sites || []).map(q => house(q, q.x * W, q.y * 75, o.hs)).join(''), dots = (o.dots || []).map(q => `<circle class="spot" cx="${(q.x * W).toFixed(1)}" cy="${(q.y * 75).toFixed(1)}" r="${o.dr || 10}"/>`).join(''), ring = o.at ? `<circle class="ring" cx="${(o.at.x * W).toFixed(1)}" cy="${(o.at.y * 75).toFixed(1)}" r="23"/>` : '';
+  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${rim}${w8}${names}${lit}${mark}${p}${s}${towns}${ring}${dots}</svg>`;
 }
 
 /* 北約式兵牌 */
@@ -89,5 +99,5 @@ function parliament(share) {
 const spark = (h, up) => { if (h.length < 2) return '<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M2 11h54" stroke="var(--line)" stroke-width="2"/></svg>'; const lo = Math.min(...h), hi = Math.max(...h), y = v => hi === lo ? 11 : 18 - (v - lo) / (hi - lo) * 14, x = i => 3 + i / (h.length - 1) * 50;
   return `<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M${h.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(h.length - 1)}" cy="${y(h[h.length - 1])}" r="3.500" fill="var(--act)"/></svg>`; };
 
-Object.assign(S, { NC, LINE, FILL, artDefs: defs, mapSVG, counter, parliament, spark, token, IGC, IGO, PORTCH });
+Object.assign(S, { HOUSE, STAR, FLAG, ROB, houseIcon, NC, LINE, FILL, artDefs: defs, mapSVG, counter, parliament, spark, token, IGC, IGO, PORTCH });
 })(window);

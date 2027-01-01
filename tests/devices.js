@@ -33,7 +33,7 @@ function device(name, urls, { disk = {}, hash = '', old = false, real = false } 
   g.window = g; vm.createContext(g); ['data', 'engine', 'mapgen', 'net', 'sync'].forEach(f => vm.runInContext(fs.readFileSync(`${SITE}js/${f}.js`, 'utf8'), g, { filename: f + '.js' }));
   const S = g.SIL; S.BROKERS = urls; S.Store.start(() => {}); return { name, g, S, St: S.Store, fire: t => (ear[t] || []).forEach(f => f({})), cut() { g.off = true; S.Store.net.links.forEach(l => { if (l.w) l.w.kick(); }); }, back() { g.off = false; S.Store.net.links.forEach(l => l.wake()); }, quit() { (ear.pagehide || []).forEach(f => f({})); setTimeout(() => { g.off = true; if (S.Store.net) S.Store.net.end(); }, 60); } };
 }
-const sig = d => d.St.state ? JSON.stringify([d.St.state.name, d.St.state.round, d.St.state.step, d.St.state.turn, d.St.state.order.map(i => [d.St.state.N[i].name, d.St.state.N[i].army, d.St.state.N[i].pp]), d.St.acts.size]) : '無';
+const sig = d => d.St.state ? JSON.stringify([d.St.state.name, d.St.state.round, d.St.state.step, d.St.state.turn, d.St.state.order.map(i => [d.St.state.N[i].name, d.St.state.N[i].army, d.St.state.N[i].pp]), d.St.state.who, d.St.acts.size, [...d.St.acts.keys()].sort().slice(-12)]) : '無';
 const same = async (l, s = 12) => { for (let i = 0; i < s * 10; i++) { const v = l.map(sig); if (v[0] !== '無' && new Set(v).size === 1) return true; await wait(100); } console.log(l.map(d => d.name + ' ' + sig(d).slice(0, 160)).join('\n')); return false; };
 const next = d => { const s = d.St.state; d.St.push('next', { at: d.S.at(s), seed: s.round * 97 + s.turn + 5 }); };
 module.exports = { Broker, device, sig, same, next, wait };

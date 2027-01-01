@@ -178,6 +178,11 @@ function corners(L) {
   const v = {}; L.forEach(c => { const cx = c.x * 2, cy = c.y * 3; [[0,-2],[1,-1],[1,1],[0,2],[-1,1],[-1,-1]].forEach(([dx, dy]) => { const k = (cx + dx) + ',' + (cy + dy); (v[k] = v[k] || { x: (cx + dx) / 2, y: (cy + dy) / 3, c: [] }).c.push(c.k); }); });
   return Object.values(v);
 }
+/* 城鎮放在交叉點上。編號只跟地圖的形狀有關，所以可以寫進動作裡；nb 是隔一段路的交叉點 */
+function cross(rows) {
+  const V = corners(layout(rows)), near = (a, b) => Math.abs(a - b) < .01;
+  V.forEach((a, i) => { a.i = i; a.nb = []; }); V.forEach(a => V.forEach(b => { const x = Math.abs(a.x - b.x), y = Math.abs(a.y - b.y); if (near(x, 0) && near(y, 2 / 3) || near(x, .5) && near(y, 1 / 3)) a.nb.push(b.i); })); return V;
+}
 function starts(map, players) {
   const L = layout(map.rows), V = corners(L), out = [], has = map.c.some(c => c.h && c.h !== 'n');
   const val = v => { const c = v.c.map(k => map.c[k]).filter(c => c.n), t = new Set(c.map(x => x.t)); return c.reduce((a, x) => a + (PIP[x.n] || 0), 0) + t.size * .8 + (t.has('m') ? .6 : 0) + (t.has('f') ? .6 : 0); };
@@ -221,5 +226,5 @@ function fill(map, seed, boxes) {
 /* 逐排唸出來，一個人唸、其他人擺 */
 function readout(map) { const L = layout(map.rows), nm = map.nm; return map.rows.map((n, r) => ({ r: String.fromCharCode(65 + r), l: L.filter(c => c.r === r).map(c => { const x = map.c[c.k], land = x.t && x.t !== 's' && x.t !== OFF; return (land && nm && nm[c.k] ? nm[c.k] + ' ' : '') + (x.t === OFF ? '界外' : x.t ? TILES[x.t].n : '空') + (x.n ? ' ' + x.n : '') + (x.g ? `（守軍 ${x.g}）` : ''); }) })); }
 
-Object.assign(S, { DIR, edgeOf: sideOf, nextTo: at, flow, spans, toSea, mouths, mend, course, banks, sail, strips, streams, SIDE, PIECE, TILES, LAND5, PIP, PRESETS, SHAPES, layout, coord, stock, gen, audit, corners, starts, encode, decode, blank, fill, readout, mapPorts: ports, numberMap: number });
+Object.assign(S, { DIR, edgeOf: sideOf, nextTo: at, flow, spans, toSea, mouths, mend, course, banks, sail, strips, streams, SIDE, PIECE, TILES, LAND5, PIP, PRESETS, SHAPES, layout, coord, stock, gen, audit, corners, cross, starts, encode, decode, blank, fill, readout, mapPorts: ports, numberMap: number });
 })(typeof window !== 'undefined' ? window : globalThis);
