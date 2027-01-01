@@ -163,6 +163,13 @@ const cabCost = (n, base) => base + n.cab;
 const raw = (g, b, a) => clamp(G[g].base * (1 + .75 * (b - a) / Math.min(b, a)), .25 * G[g].base, 1.75 * G[g].base);
 const toPrice = v => Math.max(1, Math.round(v));
 const price = (s, g) => toPrice(raw(g, s.mk[g].b, s.mk[g].s));
+/* 現在的牌價比上回合最後漲了多少，負的是跌 */
+const swing = (s, g) => price(s, g) - s.mk[g].c;
+/* 市場自己會動：先記下最後的牌價，往平常的價錢退一半，再隨機漲跌。mv 是動得比較大的局，第 1 回合就開始動 */
+function stir(s, r, dem) {
+  const w = s.cfg.mv ? 2 : 1, jog = () => Math.floor(r() * (2 * w + 1)) - w, pull = v => MB + Math.trunc((v - MB) / 2);
+  GOODS.forEach(g => { const m = s.mk[g.id]; m.c = price(s, g.id); m.b = Math.max(3, pull(m.b) + jog() + (dem[g.id] || 0)); m.s = Math.max(3, pull(m.s) + jog()); });
+}
 /* q > 0 買，q < 0 賣；逐張計價，買越多越貴。沒港口賣價少 £1，專用港多 £1 */
 function quote(s, n, g, q) {
   const f = fx(s, n), m = s.mk[g], P = portsOf(s, n), port = P[g] ? 1 : P.any || f.port ? 0 : -1; let b = m.b, a = m.s, sum = 0; const each = [];
@@ -374,12 +381,12 @@ const BUILT = { ship: n => { n.ship++; }, fleet: n => { n.ship++; }, inf: n => {
 const H = {
   new(_, d, a) {
     const L = LENS[d.len] ? d.len : 'std', len = LENS[L], r = rng(d.seed), blitz = L === 'blitz';
-    const s = { v: 1, id: d.id, name: d.name, cfg: Object.assign({ len: L, rolls: d.rolls || len.rolls, amb: d.amb !== false, nuke: d.nuke !== false }, d.riv ? { riv: 1 } : {}),
+    const s = { v: 1, id: d.id, name: d.name, cfg: Object.assign({ len: L, rolls: d.rolls || len.rolls, amb: d.amb !== false, nuke: d.nuke !== false }, d.riv ? { riv: 1 } : {}, d.mv ? { mv: 1 } : {}),
       order: d.nats.map(n => n.id), N: {}, round: 1, step: 'S', turn: 0, age: ageOf(L, 1), year: len.y[0], last: len.y.length,
       mk: {}, tens: len.t0, ev: null, evq: [0, 1, 2].map(i => shuffle(EVENTS.filter(e => e.age === i && (!e.riv || d.riv)).map(e => e.id), r)), dq: [], dice: [],
       own: {}, gone: {}, play: null, wars: [], pacts: [], occ: [], trib: [], bat: null, due: [], ww: null, over: false, led: null, log: [],
       title: { rail: null, army: null, sea: null }, metro: { t: null, p: null, s: null }, map: d.map || null, rmod: {}, medals: [] };
-    GOODS.forEach(g => { s.mk[g.id] = { b: MB, s: MB, h: [] }; });
+    GOODS.forEach(g => { s.mk[g.id] = { b: MB, s: MB, h: [], c: g.base }; });
     const pool = shuffle(AMBS.map(x => x.id), r);
     d.nats.forEach((x, i) => {
       const T = TRAITS[x.trait] || TRAITS.land;
@@ -401,7 +408,7 @@ const H = {
     if (a && firm(s) && s.step !== 'C') return s;   // 要等大家都按好了（ok），不能自己往下按
     if (firm(s)) s.asks = s.asks.filter(q => q.k !== 'trap');
     if (v3(s) && (s.duel || (s.step === 'D' && s.play))) return s;   // 有人還沒回答，先等他
-    if (s.step === 'S') { say(s, 'era', `${AGES[s.age].n}開始。`); return dawn(s, rng(d.seed)); }
+    if (s.step === 'S') { say(s, 'era', `${AGES[s.age].n}開始。`); const r = rng(d.seed); if (s.cfg.mv) stir(s, r, {}); return dawn(s, r); }
     if (s.step === 'A') { s.step = 'B'; return s; }
     if (s.step === 'B') { s.step = 'C'; s.turn = 0; while (v3(s) && !present(s).includes(seat(s))) s.turn++; return s; }
     if (s.step === 'C') { do { if (s.turn < s.order.length - 1) s.turn++; else { s.step = 'D'; } } while (v3(s) && s.step === 'C' && !present(s).includes(seat(s))); return s; }
@@ -628,7 +635,7 @@ const H = {
   unpact(s, d) { const i = s.pacts.findIndex(p => p.id === d.p); if (i < 0 || !s.N[d.by]) return s; const p = s.pacts[i]; s.pacts.splice(i, 1); const n = s.N[d.by]; setInf(n, 2); setStab(n, -1); setTens(s, 3); say(s, 'dip', `${n.name}撕毀「${PACTS[p.k].n}」。`, d.by); return s; },
   /* ---------- 3.0 ---------- */
   /* 舊戰局升級：錢先填手上有的，城鎮再慢慢放上地圖 */
-  v3(s, d) { if (s.over) return s; if (v3(s)) { if (d.v3 > 1) s.cfg.v3 = 2; return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
+  v3(s, d) { if (s.over) return s; if (d.mv) s.cfg.mv = 1; if (v3(s)) { if (d.v3 > 1) s.cfg.v3 = 2; return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
   /* 認領國家：set = { 國: 裝置或 null } */
   who(s, d, a) {
     if (!v3(s) || !d.set) return s; if (!firm(s)) { for (const i in d.set) if (s.N[i]) s.who[i] = d.set[i] ? String(d.set[i]).slice(0, 16) : null; return step3(s, d.seed); }
@@ -867,9 +874,8 @@ function ledger(s, r) {
     cong.forEach(([t, w]) => w.forEach(id => { s.N[id].vx++; })); s.medals.push({ r: s.round, y: s.year, c: cong });
     say(s, 'gold', '列強大會：' + cong.map(([t, w]) => `${t} ${w.length ? w.map(x => nm(s, x)).join('、') : '從缺'}`).join('；') + '。');
   }
-  /* 市場回穩 + 隨機波動 + 時代需求 + 戰爭需求 */
-  GOODS.forEach(g => { const m = s.mk[g.id], pull = v => MB + Math.trunc((v - MB) / 2);
-    m.b = Math.max(3, pull(m.b) + Math.floor(r() * 3) - 1 + (AGES[s.age].dem[g.id] || 0)); m.s = Math.max(3, pull(m.s) + Math.floor(r() * 3) - 1); });
+  /* 市場回穩、隨機波動、時代需求、戰爭需求 */
+  stir(s, r, AGES[s.age].dem);
   if (s.wars.length) { s.mk.ore.b += 1; s.mk.grain.b += 1; }
   /* 世界緊張度 */
   let t = Math.round(AGES[s.age].tens * [1, 1, 1.7, 1.3, 1][L.length]) + s.wars.filter(w => w.id !== 'ww').length * 3 + L.filter(n => n.inf >= 5).length * 2; if (s.age > 0 && !s.wars.length) t -= 1;
@@ -911,6 +917,6 @@ function live(acts) { const l = sortActs(acts), gone = new Set(), by = {}; let h
 /* 別台裝置傳來的動作可能壞掉，跳過就好，不要整局打不開 */
 function fold(acts) { let s = null; live(acts).forEach(a => { try { s = apply(s, a); } catch (e) { if (S.strict) throw e; } }); return s; }
 
-Object.assign(S, { by, clamp, rng, shuffle, G, nat, nm, natList: list, warsOf, sideOf, enemies, occOf, fx, clout, mood, weight, drift, lawChance, spyChance, cabCost, price, raw, quote,
+Object.assign(S, { by, clamp, rng, shuffle, G, nat, nm, natList: list, warsOf, sideOf, enemies, occOf, fx, clout, mood, weight, drift, lawChance, spyChance, cabCost, price, swing, raw, quote,
   v3, firm, mayTake, undivided, myMap, keepers, fenced, retaken, lead, robber, verts, grace, present, waitFor, holds, sitesOf, loose, spot, siteWhy, autoSites, holder, guardAt, portsOf, yields, siege, bill, costs, vp, ambOk, gdp, taxOf, unrest, calc, tacOk, resOf, odds, focusWhy, at, seat, mapOf, hasRiver, riverAt, where, fight, apply, fold, live, sortActs, ageOf });
 })(typeof window !== 'undefined' ? window : globalThis);

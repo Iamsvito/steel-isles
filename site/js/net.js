@@ -71,7 +71,7 @@ function census(l) { const m = {}; l.forEach(a => { const [d, n] = part(a); (m[d
 const fine = a => a && typeof a.id === 'string' && /^\d{5}[a-z0-9]{6}[a-z0-9]{1,6}$/.test(a.id) && Number.isFinite(a.l) && typeof a.t === 'string' && a.t.length < 16;
 
 /* 規則改到不同版的網頁會算出不同結果時，就加 1。同一間房裡有人的網頁比較舊，要請他重新整理 */
-const EV = 2;
+const EV = 3;
 
 class Room {
   /* h: { all() 我有的動作, acts(清單) 收到新的, status(), me() 這台裝置代表誰 } */

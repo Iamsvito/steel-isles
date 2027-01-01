@@ -177,7 +177,7 @@ Object.assign(A, {
   /* 別人的國家：問他。他答應了，或等滿十分鐘都沒有人回答，才換過來 */
   want(v) { act('want', { n: v, t: Date.now() }); if (mine().includes(v)) return got([v]); toast(`問玩${S.nm(St.state, v)}的人了。`); paint(); }, want1(v) { act('want', { n: v, t: Date.now(), f: 1 }); got([v]); }, unwant(v) { act('unwant', { n: v }); paint(); },
   fork() { if (!St.fork()) return; U.sheet = null; K.undress(); toast('另存了一局，每一國都由這台輪流玩。'); paint(); topNow(); }, reload() { location.reload(); }, watch() { const M = mine(); St.LS.set('watch', St.gid); U.sheet = M.length && St.room ? { k: 'room' } : null; if (M.length) claim(Object.fromEntries(M.map(i => [i, null]))); paint(); },
-  up3g(v, d) { const k = U.sheet; k.g = k.g || {}; k.g[v] = S.clamp((k.g[v] || 0) + d, 0, 200); paint(); }, up3() { const s = St.state, g = (U.sheet && U.sheet.g) || {}; U.sheet = St.room ? { k: 'who', host: 1 } : null; act('v3', { v3: 2, w: St.id, gold: Object.fromEntries(s.order.map(i => [i, g[i] || 0])) }); paint(); },
+  up3g(v, d) { const k = U.sheet; k.g = k.g || {}; k.g[v] = S.clamp((k.g[v] || 0) + d, 0, 200); paint(); }, up3() { const s = St.state, g = (U.sheet && U.sheet.g) || {}; U.sheet = St.room ? { k: 'who', host: 1 } : null; act('v3', { v3: 2, mv: 1, w: St.id, gold: Object.fromEntries(s.order.map(i => [i, g[i] || 0])) }); paint(); },
   sheet(v) { const [k, x] = String(v).split(','); U.x = 0; U.sheet = { k, v: x }; paint(); }, close() { U.sheet = null; paint(); },
   copy(v) { copy(v === 'room' ? roomURL() : v === 'dump' ? St.dump() : v === 'map' ? St.state.map : K.shopState().code); }, doload() { if (!St.load($('#paste').value)) return toast('這段不是存檔碼。'); U.sheet = null; U.tab = 'map'; paint(); topNow(); },
   toc(v) { const e = document.getElementById('r-' + v); if (e) e.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
@@ -207,7 +207,7 @@ function news() {
 let greeted = null;
 function opened(why) {
   const s = St.state; if (why === 'open') greeted = null; if (!s || greeted === St.gid) return; greeted = St.gid; const q = St.LS.get('seen'); U.seen = q && q.g === St.gid ? { bat: q.bat, play: q.play } : { bat: s.bat && s.bat.no, play: s.lastPlay && s.lastPlay.id }; if (s.over || lock()) return;
-  if (!s.cfg.v3) { U.sheet = { k: 'up3' }; return; } if (s.cfg.v3 < 2) act('v3', { v3: 2 });
+  if (!s.cfg.v3) { U.sheet = { k: 'up3' }; return; } if (s.cfg.v3 < 2 || !s.cfg.mv) act('v3', { v3: 2, mv: 1 });
   if (!mine().length && St.LS.get('watch') !== St.gid) U.sheet = { k: 'who' };
 }
 /* 沒有連線，卻有別人在玩的國家：等不到他們，問要不要另存一局自己玩 */

@@ -65,6 +65,8 @@ function warWhy(s, n, t) {
 /* ---------- 卡片 ----------
    每張卡回傳 { n 哪一國, tag 小字, h 標題, b 內容, go [動作, 值, 字, 不能按], alt 次要按鈕, back 可以回去, dots 圓點, mark 可點的格子, lit 亮格 } */
 const tag = s => ({ S: '開始之前', Z: '' })[s.step] != null ? ({ S: '開始之前', Z: '' })[s.step] : `第 ${'ABCDE'.indexOf(s.step) + 1} 步，共 5 步：${STEPS[s.step].n}`;
+/* 一句話說這回合哪些貨漲了、哪些跌了 */
+const tide = s => { const f = k => S.GOODS.filter(g => Math.sign(S.swing(s, g.id)) === k).map(g => g.n).join('、'), u = f(1), d = f(-1); return u || d ? `市場：${[u && u + '漲了', d && d + '跌了'].filter(Boolean).join('，')}。` : ''; };
 const wait = s => { const l = S.waitFor(s); return l.length ? `等${names(s, l)}` : ''; };
 const big = (a, v, t, d, c, dis) => `<button class="bigb ${c || ''}" data-a="${a}"${v != null ? ` data-v="${esc(v)}"` : ''}${dis ? ' disabled' : ''}><b>${t}</b>${d ? `<small>${d}</small>` : ''}</button>`;
 const IC = { build: '<path d="M4 21V10l8-6 8 6v11ZM9 21v-6h6v6"/>', mkt: '<circle cx="12" cy="12" r="9"/><path d="M15 8.500c-.800-1-2-1.500-3.200-1.500-1.800 0-2.800 1-2.800 2.600V16M7.500 12.500h5.500M7.500 16.500H16"/>', hit: '<path d="M4 4l11 11M20 4 9 15M5 15l4 4M19 15l-4 4M3.500 20.500 7 17M20.500 20.500 17 17"/>', talk: '<path d="M4 5h16v11H11l-5 4v-4H4Z"/><path d="M8 9h8M8 12h5"/>' };
@@ -127,9 +129,9 @@ const C = {
   C(s) {
     const t = S.seat(s), n = me(s); if (n !== t) return { n: t, tag: tag(s), h: `輪到${nm(s, t)}`, b: `<p>${n && K.away(s, t) ? '他的裝置不在線上，叫他一聲。' : n ? '等他做完就換下一國。你可以先看看市場和地圖。' : '大家輪流做事。'}</p>`, wait: 1 };
     const tips = [], e = s.ev.id, f = S.fx(s, s.N[n]); if (['rail', 'migr', 'navy', 'elec', 'exile', 'arms', 'road'].includes(e)) tips.push(by(EVENTS, e).do); if (e === 'oil') tips.push('這回合裝甲師和空軍每次行動多付 £1。'); if (e === 'cold') tips.push('這回合所有攻擊 −1，部隊最多走 1 格。'); if (f.supply) tips.push(`前 ${f.supply} 支部隊行動不用付小麥。`);
-    let j = s.turn + 1; while (j < s.order.length && !S.present(s).includes(S.seat(s, j))) j++;
+    const mk = tide(s); let j = s.turn + 1; while (j < s.order.length && !S.present(s).includes(S.seat(s, j))) j++;
     const sent = s.asks.filter(q => q.a === n && SENT[q.k]).map(q => `<p class="ok">等${nm(s, q.b)}回答：${SENT[q.k]}。${btn('unask', q.id, '收回', 'tx in')}</p>`).join(''), hold = sent + (s.play && s.play.a[0] === n ? `<p class="warn">在等${nm(s, s.play.d[0])}回答你的宣戰。${btn('unplay', null, '收回', 'tx in')}</p>` : '');
-    return { n, tag: tag(s), h: shared() ? `輪到${nm(s, n)}` : '輪到你了', b: `${hold}<div class="four">${act4('build', '蓋東西', '城鎮、士兵')}${act4('mkt', '買賣', `你有 £${s.N[n].gold}`)}${act4('hit', '打仗', '選一個地方')}${act4('talk', '找別國', '條約、宣戰')}</div>${tips.length ? `<p class="hint">${tips.join('')}</p>` : '<p class="hint">順序隨便，想做幾次都可以。也可以直接點地圖。</p>'}`, go: ['next', null, j < s.order.length ? `做完了，換${nm(s, S.seat(s, j))}` : '做完了', !!s.duel] };
+    return { n, tag: tag(s), h: shared() ? `輪到${nm(s, n)}` : '輪到你了', b: `${hold}<div class="four">${act4('build', '蓋東西', '城鎮、士兵')}${act4('mkt', '買賣', `你有 £${s.N[n].gold}`)}${act4('hit', '打仗', '選一個地方')}${act4('talk', '找別國', '條約、宣戰')}</div>${map([tips.join(''), mk, s.round === 1 || !tips.length && !mk ? '順序隨便，想做幾次都可以。也可以直接點地圖。' : ''].filter(Boolean), x => `<p class="hint">${x}</p>`)}`, go: ['next', null, j < s.order.length ? `做完了，換${nm(s, S.seat(s, j))}` : '做完了', !!s.duel] };
   },
 
   /* ---- 四、外交 ---- */

@@ -43,7 +43,7 @@ function open(gid) {
 }
 function create(d) {
   const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; St.acts = new Map(); St.own = []; St.saved = 0; St.seen = true; St.seq = 0; St.wait = 0; tag();
-  push('new', Object.assign({ id: gid, v3: 2, w: id }, d)); listen(); return gid;
+  push('new', Object.assign({ id: gid, v3: 2, mv: 1, w: id }, d)); listen(); return gid;
 }
 /* ---------- 房間 ---------- */
 /* 網址後面掛房號，重新整理會回到同一間，直接把網址傳出去也行 */

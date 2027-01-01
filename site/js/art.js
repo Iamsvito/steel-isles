@@ -96,8 +96,9 @@ function parliament(share) {
   cnt.map((x, i) => [i, x[1] - fl[i]]).sort((a, b) => b[1] - a[1]).forEach(([i]) => { if (left-- > 0) fl[i]++; });
   let k = 0, u = 0; return `<svg class="parl" viewBox="0 0 320 166" role="img" aria-label="議會席次">${seats.map(q => { while (k < 5 && u >= fl[k]) { k++; u = 0; } u++; return `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="7.600" fill="${IGC[IGO[k]]}"/>`; }).join('')}<path d="M118 160h84" stroke="var(--ink)" stroke-width="3"/></svg>`;
 }
-const spark = (h, up) => { if (h.length < 2) return '<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M2 11h54" stroke="var(--line)" stroke-width="2"/></svg>'; const lo = Math.min(...h), hi = Math.max(...h), y = v => hi === lo ? 11 : 18 - (v - lo) / (hi - lo) * 14, x = i => 3 + i / (h.length - 1) * 50;
-  return `<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M${h.map((v, i) => x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('L')}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(h.length - 1)}" cy="${y(h[h.length - 1])}" r="3.500" fill="var(--act)"/></svg>`; };
+/* 一種貨前幾回合的價錢。只差 £1 就畫一半高，免得小變動看起來像大變動 */
+const spark = h => { if (h.length < 2) return '<i class="spark"></i>'; const lo = Math.min(...h), hi = Math.max(...h), y = v => +(11 - (v - (lo + hi) / 2) / Math.max(2, hi - lo) * 14).toFixed(1), x = i => 3 + i / (h.length - 1) * 50;
+  return `<svg class="spark" viewBox="0 0 60 22" aria-hidden="true"><path d="M${h.map((v, i) => x(i).toFixed(1) + ' ' + y(v)).join('L')}" fill="none" stroke="var(--mute)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(h.length - 1)}" cy="${y(h[h.length - 1])}" r="3" fill="var(--mute)"/></svg>`; };
 
 Object.assign(S, { HOUSE, STAR, FLAG, ROB, houseIcon, NC, LINE, FILL, artDefs: defs, mapSVG, counter, parliament, spark, token, IGC, IGO, PORTCH });
 })(window);

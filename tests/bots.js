@@ -7,7 +7,7 @@ function game(seed,len,np,opts={}){
   let s=null;const rec={};
   const act=(t,d)=>{const a={id:'a'+String(++l).padStart(5,'0'),l,t,d};acts.push(a);s=S.apply(s,a)};
   const sd=()=>Math.floor(r()*2**31);
-  act('new',{id:'g',name:'t',len,riv:seed%2,seed:sd(),nats:S.NATS.slice(0,np).map((n,i)=>({id:n.id,name:n.n,trait:tr[i]}))});
+  act('new',{id:'g',name:'t',len,riv:seed%2,mv:opts.mv===undefined?seed>>1&1:opts.mv,seed:sd(),nats:S.NATS.slice(0,np).map((n,i)=>({id:n.id,name:n.n,trait:tr[i]}))});
   const next=()=>act('next',{at:S.at(s),seed:sd()});
   const style={};s.order.forEach(id=>style[id]=r()<.4?'war':r()<.5?'build':'mix');
   const hand={};s.order.forEach(id=>hand[id]={raw:6,com:0,gold:3});
