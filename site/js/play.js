@@ -10,6 +10,9 @@ const nm = (s, i) => esc(S.nm(s, i)), kind = c => c.cap ? '首都' : c.k === 'ci
 /* 被佔走的城鎮怎麼稱呼：巴黎旁邊的法國村莊 */
 const spotOf = (s, o) => { const p = o.v != null ? S.spot(s, o.v) : S.where(s, o.at); return `${p ? esc(p) + '旁邊的' : ''}${nm(s, o.from)}${kind(o)}`; };
 
+/* 別台裝置在管的國家：會動到他的事，要他自己按 */
+const far = (s, i) => !!s.who[i] && s.who[i] !== St.id;
+
 /* ---------- 誰在操作 ---------- */
 const mine = () => St.mine(), shared = () => mine().length > 1;
 /* 這台裝置管著所有還在玩的國家：大家輪流用同一台 */
@@ -19,9 +22,11 @@ function asked(s) {
   const M = mine(), q = s.duel, p = s.play; if (!M.length || s.over || !s.cfg.v3) return null;
   if (q && M.includes(q.b.d)) return { k: 'defend', n: q.b.d, id: q.id, hide: 1 };
   if (p) { const o = S.present(s).find(i => M.includes(i) && i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined); if (o) return { k: 'side', n: o, id: p.id + o }; if (M.includes(p.d[0]) && !p.pd) return { k: 'ultimatum', n: p.d[0], id: p.id, hide: 1 }; }
+  /* 有人想玩別人的國家：先問原來的裝置，他不在線上就問其他玩家 */
+  const w = (s.want || []).find(x => x.w !== St.id && (s.who[x.n] === St.id || K.away(s, x.n))); if (w) return { k: 'want', n: s.who[w.n] === St.id ? w.n : M[0], q: w, id: w.id };
   const a = s.asks.find(x => M.includes(x.b)); if (a) return { k: 'ask', n: a.b, q: a, id: a.id };
   const g = s.give.find(x => M.includes(x.by)); if (g) return { k: 'give', n: g.by, g, id: g.id };
-  for (const w of s.wars) { if (w.id === 'ww') continue; const out = k => w[k].every(i => w.ws[i] <= 0), k = out('a') && !out('d') ? 'a' : out('d') && !out('a') ? 'd' : null; if (k && M.includes(w[k][0])) return { k: 'lose', n: w[k][0], w, id: 'l' + w.id }; }
+  for (const w of s.wars) { if (w.id === 'ww') continue; const out = k => w[k].every(i => w.ws[i] <= 0), k = out('a') && !out('d') ? 'a' : out('d') && !out('a') ? 'd' : null; if (k && M.includes(S.lead(s, w[k]))) return { k: 'lose', n: S.lead(s, w[k]), w, id: 'l' + w.id }; }
   return null;
 }
 /* 剛剛揭曉的結果，看過才收起來 */
@@ -35,8 +40,7 @@ function prep(s) {
   const M = mine(), L = []; if (S.verts(s)) { L.push({ k: 'lay', done: acked('S:lay') }); M.forEach(i => L.push({ k: 'put', n: i, done: acked('S:put' + i) })); }
   L.push({ k: 'deal', done: acked('S:deal') }); if (s.cfg.amb) M.forEach(i => L.push({ k: 'amb', n: i, done: s.N[i].pick != null })); return L;
 }
-/* 擲出 7：除了被罷工的那一國，由分數最低的國家放強盜 */
-const robber = s => { if (!s.riot || !S.verts(s) || !S.sitesOf(s, s.riot).length) return null; return S.present(s).filter(i => i !== s.riot).sort((a, b) => S.vp(s, s.N[a]).v - S.vp(s, s.N[b]).v || s.order.indexOf(a) - s.order.indexOf(b))[0] || null; };
+const robber = S.robber;
 /* 現在這台裝置代表哪一國 */
 function me(s) {
   const M = mine(); if (!M.length) return null; const q = asked(s); if (q) return q.n;
@@ -49,6 +53,7 @@ const turn = s => s.step === 'C' && S.seat(s) === me(s);
 /* 為什麼現在不能宣戰；可以就回傳空字串 */
 function warWhy(s, n, t) {
   if (s.ww) return '世界大戰已經開打，大家都選好邊了。'; if (S.enemies(s, n, t)) return '你們已經在打仗了。';
+  if (s.out && s.out[t]) return `${S.nm(s, t)}現在不在，等他回來才能向他宣戰。`;
   if (s.play) return `先等${S.nm(s, s.play.d[0])}回答${S.nm(s, s.play.a[0])}。`;
   if (s.step === 'S') return '還沒開始。大家都按好以後，第一回合就會開始。';
   if (s.round <= S.grace(s)) return `現在是和平期，第 ${S.grace(s) + 1} 回合起才能宣戰。`;
@@ -120,10 +125,10 @@ const C = {
 
   /* ---- 三、行動 ---- */
   C(s) {
-    const t = S.seat(s), n = me(s); if (n !== t) return { n: t, tag: tag(s), h: `輪到${nm(s, t)}`, b: `<p>${n ? '等他做完就換下一國。你可以先看看市場和地圖。' : '大家輪流做事。'}</p>`, wait: 1 };
+    const t = S.seat(s), n = me(s); if (n !== t) return { n: t, tag: tag(s), h: `輪到${nm(s, t)}`, b: `<p>${n && K.away(s, t) ? '他的裝置不在線上，叫他一聲。' : n ? '等他做完就換下一國。你可以先看看市場和地圖。' : '大家輪流做事。'}</p>`, wait: 1 };
     const tips = [], e = s.ev.id, f = S.fx(s, s.N[n]); if (['rail', 'migr', 'navy', 'elec', 'exile', 'arms', 'road'].includes(e)) tips.push(by(EVENTS, e).do); if (e === 'oil') tips.push('這回合裝甲師和空軍每次行動多付 £1。'); if (e === 'cold') tips.push('這回合所有攻擊 −1，部隊最多走 1 格。'); if (f.supply) tips.push(`前 ${f.supply} 支部隊行動不用付小麥。`);
     let j = s.turn + 1; while (j < s.order.length && !S.present(s).includes(S.seat(s, j))) j++;
-    const hold = s.play && s.play.a[0] === n ? `<p class="warn">在等${nm(s, s.play.d[0])}回答你的宣戰。${btn('unplay', null, '收回', 'tx in')}</p>` : '';
+    const sent = s.asks.filter(q => q.a === n && SENT[q.k]).map(q => `<p class="ok">等${nm(s, q.b)}回答：${SENT[q.k]}。${btn('unask', q.id, '收回', 'tx in')}</p>`).join(''), hold = sent + (s.play && s.play.a[0] === n ? `<p class="warn">在等${nm(s, s.play.d[0])}回答你的宣戰。${btn('unplay', null, '收回', 'tx in')}</p>` : '');
     return { n, tag: tag(s), h: shared() ? `輪到${nm(s, n)}` : '輪到你了', b: `${hold}<div class="four">${act4('build', '蓋東西', '城鎮、士兵')}${act4('mkt', '買賣', `你有 £${s.N[n].gold}`)}${act4('hit', '打仗', '選一個地方')}${act4('talk', '找別國', '條約、宣戰')}</div>${tips.length ? `<p class="hint">${tips.join('')}</p>` : '<p class="hint">順序隨便，想做幾次都可以。也可以直接點地圖。</p>'}`, go: ['next', null, j < s.order.length ? `做完了，換${nm(s, S.seat(s, j))}` : '做完了', !!s.duel] };
   },
 
@@ -149,17 +154,33 @@ const ready = (s, M) => ({ tag: tag(s), h: '等大家都好', b: `<p>${wait(s) |
 const pass = (s, n, key, why) => ({ n, k: 'pass', tag: '換人', h: `把裝置交給${nm(s, n)}`, b: `<p>${why}，其他人先不要看。</p>`, go: ['hand', key, `我是${nm(s, n)}`] });
 const talkRow = (s, n, i) => { const w = S.enemies(s, n, i), p = s.pacts.filter(x => [x.a, x.b].includes(n) && [x.a, x.b].includes(i)); return `<button class="talk" data-a="nation" data-v="${i}">${flag(i)}<b>${nm(s, i)}</b><small>${w ? '正在打仗' : p.length ? p.map(x => PACTS[x.k].n).join('、') : '和平'}</small></button>`; };
 const wish = (p, a) => p.goals.filter(g => g.by === a).map(g => by(GOALS, g.g).q).join('，還要');
+/* 現在在等哪幾國 */
+const late = s => { const p = s.play; return p ? S.present(s).filter(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined).concat(p.pd ? [] : [p.d[0]]) : s.step === 'C' ? [S.seat(s)] : S.waitFor(s); };
 /* 宣戰送出後，等大家回答 */
 function pending(s) {
-  const p = s.play, a = p.a[0], d = p.d[0], left = S.present(s).filter(i => i !== a && i !== d && p.side[i] === undefined).concat(p.pd ? [] : [d]), own = mine().includes(a);
+  const p = s.play, a = p.a[0], d = p.d[0], left = late(s), own = mine().includes(a);
   return { n: a, k: 'war', tag: '宣戰', h: `${nm(s, a)}向${nm(s, d)}宣戰`, b: `<p>${nm(s, a)}要${nm(s, d)}${wish(p, a)}。</p><p>等${names(s, left)}回答。</p>`, wait: 1, alt: own ? ['unplay', null, '算了，收回宣戰'] : null };
 }
 
+/* 會動到你的事，對方要先問你 */
+const QUEST = {
+  trap: (s, x) => [`${nm(s, x.a)}要消滅你的部隊`, '他說你剛剛打輸的部隊沒有地方可以退。對嗎？', '對，都拿掉', '不對，有地方退'],
+  freed: (s, x) => { const o = s.occ.find(y => y.id === x.x); return [`${nm(s, x.a)}要收回城鎮`, `他說你的部隊已經離開${o ? spotOf(s, o) : '那裡'}了。對嗎？`, '對，還給他', '不對，還在那裡']; },
+  took: (s, x) => { const [k, cap] = String(x.x).split(','); return [`${nm(s, x.a)}說攻下了你的${cap ? '首都' : k === 'city' ? '城市' : '村莊'}`, '看一下桌上，是真的嗎？', '對，被攻下了', '不對']; },
+};
+const SENT = { trap: '部隊是不是沒地方退', freed: '他的部隊是不是離開了', took: '是不是攻下了' };
 /* ---- 有人在等你回答 ---- */
 const P = {
   defend(s, q) {
-    const d = s.duel, b = d.b, pl = S.where(s, b.at), c = S.calc(s, b), w = S.odds(c.adv).win;
-    return { n: q.n, k: 'war', tag: '有人打過來了', h: `${nm(s, b.a)}進攻${esc(pl) || '你'}`, b: `<p>照現在看，你守住的機會 <b class="num big">${Math.round((1 - w) * 100)}%</b>。選一招來擋：</p><div class="acts">${map(TAC_D, t => btn('defend', t.id, `${t.n}<small>${t.d}</small>`, 'ac'))}</div>` };
+    const d = s.duel, b0 = d.b, pl = S.where(s, b0.at), sea = b0.ter === 'sea', own = S.firm(s); if (own && (!U.df || U.df.id !== d.id)) U.df = { id: d.id, p: 0, hd: 7, D: Object.assign({}, b0.D) };
+    const f = own ? U.df : null, b = f ? Object.assign({}, b0, { D: f.D }) : b0, any = f && (sea ? f.D.fl : ['l1', 'l2', 'l3', 'arm'].some(k => f.D[k])), c = S.calc(s, b), w = S.odds(c.adv).win;
+    /* 你那裡有誰，由你說了算 */
+    if (f && !f.p) return { n: q.n, k: 'war', tag: '有人打過來了', h: `${nm(s, b.a)}進攻${esc(pl) || '你'}`, b: `<p>看桌上那一格。那裡有你的${sea ? '艦隊' : '部隊'}嗎？</p><div class="two2">${big('dfn', 1, '有', '我來填有誰', 'war')}${big('dfn', 'none', '沒有', sea ? '他直接開過去' : '他直接走進來')}</div>` };
+    if (f && f.p === 1) return { n: q.n, k: 'war', tag: '有人打過來了', h: '你那裡有誰？', b: `<p>${sea ? '有幾支艦隊？' : `最多 ${c.wd} 支能上場。你的軍力是 ${s.N[b.d].army}。`}</p>${K.units(s, 'du', 'D', f.D, s.N[b.d], sea)}${sea ? '' : K.spec(s, 'dtg', f.D, s.N[b.d])}`, go: ['dfn', sea ? 'go' : 2, sea ? '好了，開打' : '下一步', !any], alt: ['dfn', 0, '上一步'] };
+    return { n: q.n, k: 'war', tag: '有人打過來了', h: `${nm(s, b.a)}進攻${esc(pl) || '你'}`, b: `<p>照現在看，你守住的機會 <b class="num big">${Math.round((1 - w) * 100)}%</b>。選一招來擋：</p>${f && d.hand ? stepper('dhd', 'x', f.hd, 2, 12, '用真的骰子。你擲 2 顆，加起來是', '你的點數') : ''}<div class="acts">${map(TAC_D, t => btn('defend', t.id, `${t.n}<small>${t.d}</small>`, 'ac'))}</div>`, alt: f ? ['dfn', 1, '上一步'] : null };
+  },
+  want(s, q) {
+    const x = q.q, own = s.who[x.n] === St.id; return { n: q.n, tag: '有人找你', h: `有人想玩${nm(s, x.n)}`, b: own ? `<p>${nm(s, x.n)}現在是你的。按「好」，就換他玩了。</p><div class="two2">${big('allow', x.id + ',', '不要', '', 'yes')}${big('allow', x.id + ',1', '好，換他玩')}</div>` : `<p>原來玩${nm(s, x.n)}的人不在線上。問問看，是不是他自己換了手機。</p><div class="two2">${big('allow', x.id + ',1', '是他', '讓他接著玩', 'yes')}${big('allow', x.id + ',', '不是')}</div>` };
   },
   ultimatum(s, q) {
     const p = s.play, a = p.a[0], g = p.goals.filter(x => x.by === a), cg0 = p.goals.find(x => x.by === q.n), hp = k => p[k].slice(1);
@@ -167,7 +188,8 @@ const P = {
   },
   side(s, q) { const p = s.play, a = p.a[0], d = p.d[0], al = s.pacts.some(x => x.k === 'ally' && [x.a, x.b].includes(q.n) && [x.a, x.b].includes(d)), no = al ? '同盟會撕毀，惡名 +2、穩定 −1' : ''; return { n: q.n, k: 'war', tag: '要不要幫忙', h: `${nm(s, a)}向${nm(s, d)}宣戰`, b: `<p>${nm(s, a)}要${nm(s, d)}${wish(p, a)}。你要幫誰？</p>${al ? `<p class="warn">你和${nm(s, d)}有防禦同盟，說好要幫他。</p>` : ''}<div class="acts">${btn('side', q.n + ',', `都不幫<small>${no || '跟我沒關係'}</small>`, 'ac')}${btn('side', q.n + ',a', `${flag(a)}幫${nm(s, a)}<small>${no || `一起打${nm(s, d)}`}</small>`, 'ac')}${btn('side', q.n + ',d', `${flag(d)}幫${nm(s, d)}<small>一起擋${nm(s, a)}</small>`, 'ac')}</div>` }; },
   ask(s, q) {
-    const x = q.q; if (x.k === 'pact') return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想跟你簽「${PACTS[x.p].n}」`, b: `<p>${PACTS[x.p].d}。${PACTS[x.p].r} 回合。</p><div class="two2">${big('ans', x.id + ',1', '好', '', 'yes')}${big('ans', x.id + ',', '不要')}</div>` };
+    const x = q.q, Q = QUEST[x.k]; if (Q) { const [h, t, y, n] = Q(s, x); return { n: q.n, k: 'war', tag: '要你說對才算', h, b: `<p>${t}</p><div class="two2">${big('ans', x.id + ',1', y)}${big('ans', x.id + ',', n)}</div>` }; }
+    if (x.k === 'pact') return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想跟你簽「${PACTS[x.p].n}」`, b: `<p>${PACTS[x.p].d}。${PACTS[x.p].r} 回合。</p><div class="two2">${big('ans', x.id + ',1', '好', '', 'yes')}${big('ans', x.id + ',', '不要')}</div>` };
     const occ = s.occ.filter(o => (x.keep || []).includes(o.id)); return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想停戰`, b: `<p>雙方都不算輸贏，回到打仗以前的樣子。${occ.length ? `但是${occ.map(o => `${nm(s, o.by)}要留下${spotOf(s, o)}`).join('，')}。` : '佔走的城鎮都還回去。'}</p><div class="two2">${big('ans', x.id + ',1', '好，停戰', '', 'yes')}${big('ans', x.id + ',', '繼續打')}</div>` };
   },
   give(s, q) { const g = q.g, V = S.verts(s); return { n: q.n, tag: '你贏了', h: `挑一座${nm(s, g.from)}的${g.k === 'city' ? '城市' : '村莊'}`, b: '<p>點地圖上的圓點，那座就變成你的。</p>', dots: V.filter(v => { const c = s.sites[v.i]; return c && c.n === g.from && c.k === g.k && !c.o; }), give: g.id }; },
@@ -176,9 +198,11 @@ const P = {
 /* ---- 結果 ---- */
 function note(s, q) {
   if (q.k === 'play') { const p = s.lastPlay, a = nm(s, p.A), d = nm(s, p.D), g = by(GOALS, p.g); const t = { war: ['開戰了！', `${a}和${d}開始打仗。下一回合起，輪到你就能進攻。`], dback: [`${d}答應了`, `${d}照${a}說的做${g ? `，${g.q}` : ''}。`], aback: [`${a}收手了`, `${a}只是嚇嚇人，什麼都沒拿到。`], both: ['虛驚一場', '兩邊都退讓，沒有打起來。'] }[p.k]; return { k: p.k === 'war' ? 'war' : '', tag: '結果', h: t[0], b: `<p>${t[1]}</p>${map(s.due, x => `<p class="warn">${esc(x)}</p>`)}`, go: ['seen', 'play', '知道了'] }; }
-  const x = s.bat, b = x.b, R = by(RESULTS, x.res), win = ['crush', 'break', 'costly'].includes(x.res), sum = r => r[0] + r[1], sea = b.ter === 'sea', M = mine(), pl = S.where(s, b.at), V = S.verts(s), my = M.includes(b.a), A1 = x.a + sum(x.ra) + x.tac, D1 = x.d + sum(x.rd);
+  const x = s.bat, b = x.b, R = by(RESULTS, x.res), walk = x.res === 'walk', win = walk || ['crush', 'break', 'costly'].includes(x.res), sum = r => r[0] + r[1], sea = b.ter === 'sea', M = mine(), pl = S.where(s, b.at), V = S.verts(s), my = M.includes(b.a), A1 = walk ? 0 : x.a + sum(x.ra) + x.tac, D1 = walk ? 0 : x.d + sum(x.rd);
   const near = win && my && V && b.at != null ? V.filter(v => v.c.includes(b.at) && s.sites[v.i] && !s.sites[v.i].o && s.sites[v.i].n !== b.a && S.enemies(s, b.a, s.sites[v.i].n)).map(v => v.i) : [], can = near.filter(v => { const g = S.siege(s, v, b.a); return g.has >= g.need; });
-  return { n: b.a, k: win ? 'win' : 'fail', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: win ? `${nm(s, b.a)}${pl ? `打下${esc(pl)}` : '打贏了'}！` : `${nm(s, b.a)}沒打下來`, b: `<div class="duel num"><div><small>${nm(s, b.a)}</small><b>${A1}</b></div><span>比</span><div><small>${nm(s, b.d)}</small><b>${D1}</b></div></div><p class="todo1">${sea ? `攻方沉 ${x.la} 支，守方沉 ${x.ld} 支。${win ? '守方退到旁邊的海格。' : ''}` : R.t + (b.A.nuke ? '把這一格的數字片翻面，永遠不再產出。' : '')}</p>${map(can, v => big('take', v, `攻下${nm(s, s.sites[v].n)}的${kind(s.sites[v])}`, '旁邊的地佔夠了', 'war'))}${near.length && !can.length ? '<p class="hint">再多佔旁邊一格，就能攻下這裡的城鎮。</p>' : ''}${fold('how', '怎麼算的', `<p>${nm(s, b.a)}：戰力 ${x.a}，骰子 ${sum(x.ra)}${x.tac ? `，戰術 ${x.tac > 0 ? '+' : '−'}${Math.abs(x.tac)}` : ''}。</p><p>${nm(s, b.d)}：戰力 ${x.d}，骰子 ${sum(x.rd)}。</p>${sea ? '' : `<p>${TAC_A[x.ta].n}對${TAC_D[x.td].n}。</p>`}${win && my && !x.trap && x.left ? btn('trap', x.no, '守方沒地方退，全部消滅', 'bt sm') : ''}`)}`, go: ['seen', 'bat', '知道了'] };
+  const grab = map(can, v => big('take', v, `攻下${nm(s, s.sites[v].n)}的${kind(s.sites[v])}`, '旁邊的地佔夠了', 'war')) + (near.length && !can.length ? '<p class="hint">再多佔旁邊一格，就能攻下這裡的城鎮。</p>' : '');
+  if (walk) return { n: b.a, k: 'win', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: `${esc(pl) || '那裡'}沒有人守！`, b: `<p class="todo1">${sea ? '' : `${nm(s, b.a)}的部隊直接走進去，插上旗子。`}</p>${grab}`, go: ['seen', 'bat', '知道了'] };
+  return { n: b.a, k: win ? 'win' : 'fail', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: win ? `${nm(s, b.a)}${pl ? `打下${esc(pl)}` : '打贏了'}！` : `${nm(s, b.a)}沒打下來`, b: `<div class="duel num"><div><small>${nm(s, b.a)}</small><b>${A1}</b></div><span>比</span><div><small>${nm(s, b.d)}</small><b>${D1}</b></div></div><p class="todo1">${sea ? `攻方沉 ${x.la} 支，守方沉 ${x.ld} 支。${win ? '守方退到旁邊的海格。' : ''}` : R.t + (b.A.nuke ? '把這一格的數字片翻面，永遠不再產出。' : '')}</p>${grab}${fold('how', '怎麼算的', `<p>${nm(s, b.a)}：戰力 ${x.a}，骰子 ${sum(x.ra)}${x.tac ? `，戰術 ${x.tac > 0 ? '+' : '−'}${Math.abs(x.tac)}` : ''}。</p><p>${nm(s, b.d)}：戰力 ${x.d}，骰子 ${sum(x.rd)}。</p>${sea ? '' : `<p>${TAC_A[x.ta].n}對${TAC_D[x.td].n}。</p>`}${win && my && !x.trap && x.left ? btn('trap', x.no, `守方沒地方退，全部消滅${far(s, b.d) ? '（要他說對）' : ''}`, 'bt sm') : ''}`)}`, go: ['seen', 'bat', '知道了'] };
 }
 
 /* ---- 在地圖上做一件事 ---- */
@@ -188,8 +212,10 @@ function mode(s) {
   if (o.k === 'hit') { const mark = targets(s, n); if (!Object.keys(mark).length) { U.mode = null; return null; } return { n, k: 'mode', back: 1, tag: '打仗', h: '點你要打的地方', b: '<p>亮起來的是敵人的地，還有沒清掉的中立守軍。</p>', mark, hit: 'aim', miss: '點亮起來的格子。' }; }
   U.mode = null; return null;
 }
+/* 中立守軍貼著別人的城鎮，又沒有跟他打仗：要他自己清 */
+const fenced = (s, k, n) => S.fenced(s, k, n, { w: St.id }), gone = (s, i) => !!(s.out && s.out[i]);
 /* 可以打的格子：交戰國的地、有守軍的地 */
-function targets(s, n) { const m = S.mapOf(s), V = S.verts(s), o = {}; m.c.forEach((c, k) => { if (!c.t || 'sx'.includes(c.t)) return; const h = S.holder(s, k), w = h && h !== n && S.enemies(s, n, h); if (S.guardAt(s, k) || w && w.r < s.round) o[k] = 1; }); Object.keys(s.sites).forEach(v => { const x = S.holds(s.sites[v]), w = x !== n && S.enemies(s, n, x); if (w && w.r < s.round) V[v].c.forEach(k => { const t = m.c[k].t; if (t && !'sx'.includes(t) && S.holder(s, k) !== n) o[k] = 1; }); }); return o; }
+function targets(s, n) { const m = S.mapOf(s), V = S.verts(s), o = {}; m.c.forEach((c, k) => { if (!c.t || 'sx'.includes(c.t)) return; const h = S.holder(s, k), w = h && h !== n && S.enemies(s, n, h); if (S.guardAt(s, k) ? !fenced(s, k, n) : w && w.r < s.round && !gone(s, h)) o[k] = 1; }); Object.keys(s.sites).forEach(v => { const x = S.holds(s.sites[v]), w = x !== n && S.enemies(s, n, x); if (w && w.r < s.round && !gone(s, x)) V[v].c.forEach(k => { const t = m.c[k].t; if (t && !'sx'.includes(t) && !S.holder(s, k) && !S.guardAt(s, k)) o[k] = 1; }); }); return o; }
 
 /* ---- 點到一格或一座城鎮 ---- */
 const PROD = { f: '小麥', w: '木材', p: '羊毛', h: '磚塊', m: '礦石', g: '自選原料' };
@@ -197,20 +223,20 @@ function picked(s) {
   const q = U.sel; if (!q || !S.verts(s)) return null; if (q.v != null) { if (s.sites[q.v]) return siteCard(s, q.v); U.sel = null; return null; }
   const m = S.mapOf(s), k = q.h, c = m.c[k]; if (!c) return null; const V = S.verts(s), n = me(s), h = S.holder(s, k), g = S.guardAt(s, k), sea = c.t === 's', T = n && turn(s), near = V.filter(v => v.c.includes(k) && s.sites[v.i]).map(v => v.i), b = [], tip = [], pl = S.where(s, k);
   if (c.t === 'x') return { k: 'sel', back: 1, tag: '地圖', h: '界外', b: '<p>這裡不放板塊，也不能走進去。</p>', sel: { h: k } };
-  const foes = [...new Set([h, ...near.map(v => S.holds(s.sites[v]))])].filter(i => i && i !== n);
-  if (n && g && !sea) { b.push(big('aim', k + ',x', '打這裡的中立守軍', `戰力 ${g}，清掉才會產出`, 'war', !T)); if (!T) tip.push('輪到你的時候才能打。'); }
-  if (n) (sea ? S.warsOf(s, n).flatMap(w => w[S.sideOf(w, n) === 'a' ? 'd' : 'a']) : foes).forEach(i => { const w = S.enemies(s, n, i); if (w) { if (sea && s.age < 1 || h === n) return; const late = w.id !== 'ww' && w.r >= s.round; b.push(big('aim', k + ',' + i, sea ? `和${nm(s, i)}海戰` : `進攻${nm(s, i)}`, '', 'war', !T || late)); if (late) tip.push('剛開戰，下一回合才能進攻。'); else if (!T) tip.push('輪到你的時候才能進攻。'); } else b.push(big('war', i, `對${nm(s, i)}宣戰`, '', 'war')); });
+  const foes = [...new Set(h ? [h] : near.map(v => S.holds(s.sites[v])))].filter(i => i && i !== n);   // 有人管的地，就跟管它的國家打
+  if (n && g && !sea) { if (fenced(s, k, n)) tip.push(`這裡是${names(s, S.keepers(s, k, n))}旁邊的地，要${S.keepers(s, k, n).length > 1 ? '他們' : '他'}自己來清。`); else { b.push(big('aim', k + ',x', '打這裡的中立守軍', `戰力 ${g}，清掉才會產出`, 'war', !T)); if (!T) tip.push('輪到你的時候才能打。'); } }
+  if (n) (sea ? S.warsOf(s, n).flatMap(w => w[S.sideOf(w, n) === 'a' ? 'd' : 'a']) : foes).forEach(i => { const w = S.enemies(s, n, i); if (w) { if (sea && s.age < 1 || h === n) return; const late = w.id !== 'ww' && w.r >= s.round; b.push(big('aim', k + ',' + i, sea ? `和${nm(s, i)}海戰` : `進攻${nm(s, i)}`, '', 'war', !T || late || gone(s, i))); if (gone(s, i)) tip.push(`${nm(s, i)}不在，等他回來才能打他。`); else if (late) tip.push('剛開戰，下一回合才能進攻。'); else if (!T) tip.push('輪到你的時候才能進攻。'); } else b.push(big('war', i, `對${nm(s, i)}宣戰`, '', 'war')); });
   /* 旁邊的地都佔好了，就能直接從這一格攻下城鎮 */
   if (T && !sea) near.forEach(v => { const x = s.sites[v], w = !x.o && x.n !== n && S.enemies(s, n, x.n); if (!w || w.id !== 'ww' && w.r >= s.round) return; const q = S.siege(s, v, n); if (q.has >= q.need) b.unshift(big('take', v, `攻下${nm(s, x.n)}的${kind(x)}`, '旁邊的地佔夠了', 'war')); });
   if (n && !sea) { const o = S.loose(s, n); if (T || o.town || o.city) { if (spots(s, n, 'town', k).length && (T || o.town)) b.push(big('putat', 'town,' + k, '在這裡蓋村莊', o.town ? '還有沒放的' : '')); if (near.some(v => s.sites[v].n === n && !s.sites[v].o && s.sites[v].k === 'town') && (T || o.city)) b.push(big('putat', 'city,' + k, '把村莊升級成城市')); }
-    if (T && !h && !g) b.push(big('flag', k, '我的部隊走到這裡', '插上你的旗')); if (T && s.own[k] === n) b.push(big('flag', k + ',1', '部隊離開了', '收回旗子')); }
+    if (T && !h && !g && !S.keepers(s, k, n).some(i => far(s, i))) b.push(big('flag', k, '我的部隊走到這裡', '插上你的旗')); if (T && s.own[k] === n) b.push(big('flag', k + ',1', '部隊離開了', '收回旗子')); }
   const what = sea ? '海' : c.t === 'd' ? s.age > 1 ? '油田' : '沙漠，鋼鐵時代會變油田' : TILES[c.t] ? TILES[c.t].n : '空格', stop = s.rob === k ? '強盜在這裡，不產出。' : s.stop[k] ? '這回合停工，不產出。' : g ? `有 ${g} 個中立守軍，清掉以前不產出。` : '';
   return { n: null, k: 'sel', back: 1, tag: h ? `${nm(s, h)}的地盤` : sea ? '' : '沒有人的地', h: esc(pl), num: c.n, b: `<p>${what}${c.n && PROD[c.t] ? `。擲到 ${c.n} 就產${PROD[c.t]}` : ''}。${stop}</p><div class="bigs">${b.join('')}</div>${tip.length ? `<p class="hint">${[...new Set(tip)].join('')}</p>` : ''}${near.length ? `<p class="lab">旁邊的城鎮</p><div class="chips">${map(near, v => btn('pickv', v, `${S.houseIcon(s.sites[v].k, s.sites[v].n)}${nm(s, s.sites[v].n)}的${kind(s.sites[v])}`, 'nat'))}</div>` : ''}${K.riverCell ? K.riverCell(s, m, k) : ''}`, sel: { h: k } };
 }
 function siteCard(s, v) {
   const c = s.sites[v], V = S.verts(s), m = S.mapOf(s), n = me(s), T = n && turn(s), b = [], tip = [], occ = s.occ.find(o => o.v === v), num = V[v].c.filter(k => m.c[k].n).map(k => m.c[k].n).sort((x, y) => x - y), w = n && S.enemies(s, n, c.n), P1 = n && c.n === n;
   if (P1 && !c.o && c.k === 'town') { const o = S.costs(s, s.N[n]).find(x => x.id === 'city'), free = S.loose(s, n).city; b.push(big('up', v, '升級成城市', free ? '用還沒放的那座' : `付 ${cost(o.c)}`, '', !T && !free)); if (!T && !free) tip.push('輪到你的時候才能升級。'); }
-  if (P1 && c.o && occ) b.push(big('freed', occ.id, '我收復這裡了', '敵人的部隊已經離開', '', !T));
+  if (P1 && c.o && occ) b.push(big('freed', occ.id, '我收復這裡了', far(s, occ.by) && !S.retaken(s, occ) ? `敵人離開了。要${nm(s, occ.by)}說對才算` : '敵人的部隊已經離開', '', !T));
   if (n && c.o === n && occ) tip.push('你佔著這裡。每次產出拿 1 張，算你 1 分。');
   if (n && !P1 && !c.o) { if (w) { const g = S.siege(s, v, n), ok = g.has >= g.need, late = w.id !== 'ww' && w.r >= s.round; const all = V[v].c.filter(k => m.c[k].t && !'sx'.includes(m.c[k].t)).length; if (ok && g.has < all) tip.push('他有要塞的話，旁邊要全部佔滿才可以。'); b.push(big('take', v, `攻下這座${kind(c)}`, ok ? '旁邊的地佔夠了' : `要先佔下旁邊 ${g.need} 格，現在 ${g.has} 格`, 'war', !T || !ok || late)); if (T && !ok && !late) tip.push('點旁邊的格子進攻，打贏就會插上你的旗。'); } else b.push(big('war', c.n, `對${nm(s, c.n)}宣戰`, '', 'war')); }
   return { n: null, k: 'sel', back: 1, tag: `${esc(S.spot(s, v))}旁邊`, h: `${nm(s, c.n)}的${kind(c)}`, b: `<p>${c.o ? `被${nm(s, c.o)}佔著。` : ''}${num.length ? `擲到 ${num.join('、')} 會產出。` : '旁邊沒有會產出的格子。'}</p><div class="bigs">${b.join('')}</div>${tip.length ? `<p class="hint">${tip.join('')}</p>` : ''}${P1 && !c.o ? fold('oops', '放錯地方了？', `<p class="hint">收回來以後，可以再放到別的地方。</p>${btn('pullv', v, '收回', 'bt sm')}`) : ''}`, at: { x: V[v].x, y: V[v].y } };
@@ -218,10 +244,10 @@ function siteCard(s, v) {
 
 /* 現在這張卡。順序：有人等你回答、剛揭曉的結果、正在地圖上做的事、點到的地方、這一步該做的事 */
 function card(s) {
-  const q = asked(s); if (q) { if (q.hide && shared() && U.hand !== q.id) return pass(s, q.n, q.id, q.k === 'defend' ? '有人打過來，要選怎麼擋' : '有人宣戰，要祕密決定'); return P[q.k](s, q); }
+  const q = asked(s); if (q) { if (q.hide && shared() && U.hand !== q.id) return pass(s, q.n, q.id, q.k === 'defend' ? '有人打過來，要說那裡有誰、怎麼擋' : '有人宣戰，要祕密決定'); return P[q.k](s, q); }
   const r = noted(s); if (r) return note(s, r);
   const c = U.mode && mode(s) || U.sel && picked(s); if (c) return c;
-  if (s.duel && mine().includes(s.duel.b.a)) return { n: s.duel.b.a, k: 'war', tag: '進攻', h: `等${nm(s, s.duel.b.d)}選怎麼擋`, b: '<p>他選好就會自動擲骰。</p>', wait: 1, alt: ['dauto', null, '他不在，用骰子幫他選'] };
+  if (s.duel && mine().includes(s.duel.b.a)) return { n: s.duel.b.a, k: 'war', tag: '進攻', h: `等${nm(s, s.duel.b.d)}選怎麼擋`, b: `<p>${K.away(s, s.duel.b.d) ? '他的裝置不在線上，叫他一聲。' : '他會說那裡有誰，再選怎麼擋。選好就自動擲骰。'}</p>`, wait: 1, alt: ['unduel', null, '不打了，收回'] };
   if (!mine().length && s.step !== 'Z') return watching(s);
   const o = homeless(s); if (o) return o;
   return C[s.step](s);
@@ -233,8 +259,8 @@ function watching(s) {
 }
 const cardHTML = (s, c) => `<section class="task${c.k ? ' is-' + c.k : ''}"${c.n ? ` style="--c:${S.LINE[c.n]}"` : ''}>${c.back ? btn('back', null, '回去', 'bk') : ''}${c.n || c.tag ? `<p class="tag">${c.n ? who(s, c.n) : ''}${c.tag ? `<span>${c.tag}</span>` : ''}</p>` : ''}<h1>${c.h}${c.num ? `<svg class="tkh" viewBox="-22 -22 44 44" aria-hidden="true">${S.token(c.num, 20)}</svg>` : ''}</h1>${c.b || ''}</section>`;
 function goBar(s, c) {
-  if (s.step === 'Z') return ''; const w = c.wait && !c.go, l = s.step !== 'C' && w ? S.waitFor(s) : [], stuck = w && !s.play && !s.duel && s.step !== 'C' && l.length && !l.some(i => mine().includes(i));
-  return `${btn('undo', null, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg><span>復原</span>', 'un', lock())}${c.alt ? btn(...[c.alt[0], c.alt[1], c.alt[2], 'tx']) : ''}${c.go ? btn(c.go[0], c.go[1], c.go[2], 'go', lock() || c.go[3]) : w ? `<span class="waits">${stuck ? wait(s) : '等一下'}</span>${stuck ? btn('skip', null, '不等了', 'tx') : ''}` : ''}`;
+  if (s.step === 'Z') return ''; const w = c.wait && !c.go, l = w && mine().length ? late(s) : [], stuck = w && !s.play && !s.duel && s.step !== 'C' && l.length && !l.some(i => mine().includes(i)), skip = S.firm(s) && !s.duel && l.length && l.every(i => K.away(s, i)); /* 等的人都不在線上，才能先跳過 */
+  return `${btn('undo', null, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg><span>復原</span>', 'un', lock())}${c.alt ? btn(...[c.alt[0], c.alt[1], c.alt[2], 'tx']) : ''}${c.go ? btn(c.go[0], c.go[1], c.go[2], 'go', lock() || c.go[3]) : w ? `<span class="waits">${stuck ? wait(s) : '等一下'}</span>${skip ? btn('skip', null, '不等了', 'tx') : ''}` : ''}`;
 }
 
 /* ---------- 地圖 ---------- */
@@ -270,7 +296,7 @@ Object.assign(A, {
   ack(v) { const s = St.state; ack(v); undress(); if (s.step === 'A' && acked(S.at(s) + 'haul') && !(robber(s) && mine().includes(robber(s)))) return go(mine()); K.paint(); topNow('left'); },
   ok() { undress(); go(mine()); }, okn(v) { undress(); go([v]); },
   next() { const s = St.state; undress(); U.cart = {}; act('next', { at: S.at(s), seed: seed() }); K.paint(); topNow('left'); },
-  skip() { const s = St.state; U.sheet = { k: 'skip' }; K.paint(); }, skipx() { const s = St.state; U.sheet = null; act('next', { at: S.at(s), seed: seed() }); K.paint(); },
+  skip() { const s = St.state; U.sheet = { k: 'skip' }; K.paint(); }, skipx() { const s = St.state; U.sheet = null; act('out', { at: S.at(s), n: late(s).filter(i => K.away(s, i)), seed: seed() }); K.paint(); },
   undo() { const a = lock() ? '你目前只能看。' : St.undo(); undress(); toast(typeof a === 'string' ? a : '已退回一步。'); K.paint(); },
   hand(v) { U.hand = v; K.paint(); }, later(v) { ack(v); K.paint(); }, back() { undress(); K.paint(); }, seen(v) { const s = St.state; U.seen[v] = v === 'bat' ? s.bat && s.bat.no : s.lastPlay && s.lastPlay.id; St.LS.set('seen', { g: St.gid, bat: U.seen.bat, play: U.seen.play }); K.paint(); },
   /* 放城鎮 */
@@ -290,16 +316,20 @@ Object.assign(A, {
   build() { U.sheet = { k: 'build', t: 'town' }; K.paint(); }, mkt() { U.tab = 'mkt'; K.paint(); topNow('right'); }, talk() { U.sheet = { k: 'talk' }; K.paint(); },
   hit() { const s = St.state, n = me(s); if (!S.verts(s)) { U.bt = newBt(); U.bt.a = n; U.sheet = { k: 'hit' }; return K.paint(); } if (!Object.keys(targets(s, n)).length) { U.sheet = { k: 'nofoe' }; return K.paint(); } undress(); U.mode = { k: 'hit', n }; U.tab = 'map'; K.paint(); K.show(1); },
   /* 瞄準一格：地形、守軍、渡河都自動填好 */
-  aim(v) { const [k0, who1] = String(v).split(','), s = St.state, k = +k0, m = S.mapOf(s), c = m.c[k], n = me(s), g = S.guardAt(s, k), V = S.verts(s), h = S.holder(s, k), foe = i => { const w = i && i !== n && S.enemies(s, n, i); return w && (w.id === 'ww' || w.r < s.round); };
-    const d = who1 || (g ? 'x' : foe(h) ? h : V.filter(q => q.c.includes(k) && s.sites[q.i]).map(q => S.holds(s.sites[q.i])).find(foe)); if (!d) return toast('這裡沒有可以打的敵人。');
+  aim(v) { const [k0, who1] = String(v).split(','), s = St.state, k = +k0, m = S.mapOf(s), c = m.c[k], n = me(s), g = S.guardAt(s, k), V = S.verts(s), h = S.holder(s, k), foe = i => { const w = i && i !== n && S.enemies(s, n, i); return w && (w.id === 'ww' || w.r < s.round) && !(s.out && s.out[i]); };
+    const d = who1 || (g ? 'x' : h && h !== n ? foe(h) ? h : null : V.filter(q => q.c.includes(k) && s.sites[q.i]).map(q => S.holds(s.sites[q.i])).find(foe)); if (!d) return toast('這裡沒有可以打的敵人。'); if (s.out && s.out[d]) return toast(`${S.nm(s, d)}不在，等他回來才能打他。`);
     const bt = newBt(); Object.assign(bt, { a: n, d, at: k, ter: K.terOf(c.t) }); if (S.riverAt(s, k).length) bt.A = { river: true }; if (d === 'x') bt.D = { l1: g }; else bt.D = { home: V.some(q => q.c.includes(k) && s.sites[q.i] && S.holds(s.sites[q.i]) === d) }; U.bt = bt; undress(); U.sheet = { k: 'hit' }; K.paint(); },
-  take(v) { const s = St.state, c = s.sites[v], n = me(s); act('take', { by: n, v: +v }); undress(); toast(`攻下${S.nm(s, c.n)}的${kind(c)}！把你的一段路斜放在上面。`); K.paint(); }, freed(v) { act('freed', { o: v }); undress(); K.paint(); }, trap(v) { act('trap', { no: +v }); },
+  take(v) { const s = St.state, c = s.sites[v], n = me(s); act('take', { by: n, v: +v }); undress(); toast(`攻下${S.nm(s, c.n)}的${kind(c)}！把你的一段路斜放在上面。`); K.paint(); }, freed(v) { const s = St.state, o = s.occ.find(x => x.id === v); undress(); if (o && far(s, o.by) && !S.retaken(s, o)) return A.query('freed', o.from, o.by, o.id); act('freed', { o: v }); K.paint(); }, trap(v) { const s = St.state, b = s.bat.b; if (far(s, b.d)) return A.query('trap', b.a, b.d, +v); act('trap', { no: +v }); },
+  /* 會動到別人的事：送出去問他 */
+  query(k, a, b, x) { act('ask', { k, a, b, x }); toast(`問${S.nm(St.state, b)}了，等他回答。`); K.paint(); },
   /* 回答 */
-  defend(v) { U.hand = null; act('defend', { td: +v }); K.paint(); topNow('left'); }, dauto() { const s = St.state; if (s.duel) act('defend', { td: Math.floor(rnd() * 3), auto: 1 }); K.paint(); },
+  defend(v) { const q = St.state.duel, f = U.df && q && U.df.id === q.id ? U.df : null; U.hand = null; U.df = null; act('defend', f ? Object.assign({ td: +v, D: f.D }, q.hand ? { rd: [f.hd, 0] } : {}) : { td: +v }); K.paint(); topNow('left'); },
+  dfn(v) { if (v === 'none') U.df.D = {}; if (v === 'go' || v === 'none') return A.defend(0); U.df.p = +v; K.paint(); topNow('left'); }, dhd(v, d) { U.df.hd = S.clamp(U.df.hd + d, 2, 12); K.paint(); }, du(v, d) { const o = U.df.D, k = v.split('.')[1]; o[k] = S.clamp((o[k] || 0) + d, 0, 6); K.paint(); }, dtg(v) { const o = U.df.D, k = v.split('.')[1]; o[k] = !o[k]; K.paint(); },
+  allow(v) { const [q, y] = v.split(','); act('allow', { id: q, v: y ? 1 : 0 }); if (St.net) St.net.hi(1); if (!mine().length) U.sheet = { k: 'who' }; K.paint(); }, unduel() { act('unduel', {}); toast('收回了，沒有打。'); K.paint(); },
   pick(v) { const [w, k] = v.split(','); U.hand = null; act('pick', { w, v: k }); K.paint(); topNow('left'); }, ctr(v) { act('counter', { g: v }); }, side(v) { const [n, k] = v.split(','); act('side', { n, v: k }); K.paint(); }, unplay() { act('unplay', {}); K.paint(); },
   ans(v) { const [q, y] = v.split(','); act('ans', { id: q, v: y ? 1 : 0 }); K.paint(); }, yield(v) { const [w, n] = v.split(','); act('yield', { w, n }); K.paint(); },
   nat(v) { U.nat = v; U.cart = {}; K.paint(); },
   zoom2(v) { const b = $('#mbox'), i = b && b.firstElementChild, x = i ? (b.scrollLeft + b.clientWidth / 2) / i.clientWidth : .5, y = i ? (b.scrollTop + b.clientHeight / 2) / i.clientHeight : .5; U.zoom = S.clamp(Math.round((U.zoom + (+v) * .7) * 10) / 10, 1, 3.1); K.paint(); const c = $('#mbox'); if (c) { const j = c.firstElementChild; c.scrollLeft = x * j.clientWidth - c.clientWidth / 2; c.scrollTop = y * j.clientHeight - c.clientHeight / 2; } },
 });
-Object.assign(K, { mine, shared, alone, asked, noted, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, spotOf, undress, talkRow, robber });
+Object.assign(K, { mine, shared, alone, asked, noted, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, spotOf, far, undress, talkRow, robber, late });
 })();

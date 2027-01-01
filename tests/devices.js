@@ -24,7 +24,7 @@ class Socket {
 }
 /* ---------- 假裝置：各有自己的全域變數和儲存空間 ---------- */
 function device(name, urls, { disk = {}, hash = '', old = false, real = false } = {}) {
-  const ear = {}, g = { console, setTimeout, clearTimeout, setInterval, clearInterval, TextEncoder, TextDecoder, Blob, Response, crypto: globalThis.crypto, URL, Event, off: false, disk };
+  const ear = {}, g = { console, setTimeout, clearTimeout, setInterval, clearInterval, TextEncoder, TextDecoder, Blob, Response, crypto: globalThis.crypto, URL, Event, btoa, atob, off: false, disk };
   if (!old) Object.assign(g, { CompressionStream, DecompressionStream });
   if (real) g.WebSocket = globalThis.WebSocket; else { g.WebSocket = class extends Socket { constructor(u) { super(u); this.dev = g; } }; g.WebSocket.OPEN = 1; }
   g.localStorage = { getItem: k => k in disk ? disk[k] : null, setItem: (k, v) => { disk[k] = String(v); }, removeItem: k => { delete disk[k]; } };

@@ -43,7 +43,7 @@ function open(gid) {
 }
 function create(d) {
   const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; St.acts = new Map(); St.own = []; St.saved = 0; St.seen = true; St.seq = 0; St.wait = 0; tag();
-  push('new', Object.assign({ id: gid, v3: 1, w: id }, d)); listen(); return gid;
+  push('new', Object.assign({ id: gid, v3: 2, w: id }, d)); listen(); return gid;
 }
 /* ---------- 房間 ---------- */
 /* 網址後面掛房號，重新整理會回到同一間，直接把網址傳出去也行 */
@@ -54,7 +54,7 @@ function dial() {
 }
 function merge(l) {
   let add = 0; l.forEach(a => { if (!St.acts.has(a.id)) { St.acts.set(a.id, a); add++; } }); if (!add) return; const was = St.state; refold();
-  if (St.wait && St.state) { const n = l.concat([...St.acts.values()]).find(a => a.t === 'new'), old = St.gid; St.gid = (n && n.d && typeof n.d.id === 'string' && /^g[a-z0-9]{6,24}$/.test(n.d.id)) ? n.d.id : old; St.wait = 0; delete St.games[old];
+  if (St.wait && St.state) { const all = [...St.acts.values()], n = all.filter(a => a.t === 'fork').sort((x, y) => y.l - x.l)[0] || all.find(a => a.t === 'new'), old = St.gid; St.gid = (n && n.d && typeof n.d.id === 'string' && /^g[a-z0-9]{6,24}$/.test(n.d.id)) ? n.d.id : old; St.wait = 0; delete St.games[old];
     /* 這台裝置以前玩過這一局：兩邊的動作合起來，還沒傳出去的才不會被蓋掉 */
     const c = LS.get('g.' + St.gid), n0 = St.acts.size; if (c && Array.isArray(c.acts)) c.acts.forEach(a => { if (a && a.id && !St.acts.has(a.id)) St.acts.set(a.id, a); }); if (St.acts.size > n0) { refold(); if (St.net) St.net.hi(1); }
     renum(); keep(); emit('open'); return; }
@@ -75,13 +75,14 @@ function push(t, d) {
   const l = lamport(), a = { id: String(l).padStart(5, '0') + dev + (St.seq++).toString(36), l, t, d: d || {}, w: id };
   St.acts.set(a.id, a); St.own.push(a); refold(); keep(); if (St.net) St.net.push([a]); later(); emit(t); return a;
 }
-/* 復原：只退自己裝置按的。別人已經接著做了、或已經揭曉的，不能退。回傳退掉的動作，不能退就回傳一句話 */
+/* 復原：只退自己裝置按的。別人已經接著做了，就只能退只動到自己的那幾種（LONE）；回答過的不能反悔。回傳退掉的動作，不能退就回傳一句話 */
+const LONE = ['site', 'built', 'flag', 'cnt', 'adj', 'gold', 'focus', 'rush', 'name', 'amb', 'ambok', 'evfail', 'counter'];
 function undo() {
   const s = St.state, l = S.live([...St.acts.values()]).filter(a => a.t !== 'new'); if (!l.length) return '沒有可以退回的動作。';
   if (!s || !s.cfg.v3) { const a = l[l.length - 1]; push('undo', { x: a.id }); return a; }
-  const own = l.filter(a => a.w === id && a.t !== 'who' && a.t !== 'v3'), a = own[own.length - 1]; if (!a) return '你還沒有做什麼可以退回。';
+  const own = l.filter(a => a.w === id && !['who', 'v3', 'want', 'unwant', 'allow', 'out', 'back', 'fork'].includes(a.t)), a = own[own.length - 1]; if (!a) return '你還沒有做什麼可以退回。';
   const after = l.slice(l.indexOf(a) + 1).some(x => x.w !== id), solo = mine().length === S.present(s).length;
-  if (after && ['next', 'ok', 'duel', 'play', 'give', 'pay'].includes(a.t)) return '別人已經接著做了，不能退回。'; if (!solo && ['defend', 'pick', 'side', 'ans'].includes(a.t)) return '已經回答了，不能反悔。';
+  if (after && !LONE.includes(a.t)) return '別人已經接著做了，不能退回。'; if (!solo && ['defend', 'pick', 'side', 'ans'].includes(a.t)) return '已經回答了，不能反悔。';
   push('undo', { x: a.id }); return a;
 }
 
@@ -137,19 +138,23 @@ async function connect() {
     listen(); flush(); emit('link');
   } catch (e) { St.link = 'off'; emit('link'); }
 }
+/* 刪掉一局。共享資料庫裡的局，如果還有別的裝置在玩，就不能幫大家刪（回傳 false） */
 async function remove(gid) {
+  let q = null; if (St.db && St.can !== false && St.cloud.has(gid)) { try { q = await St.db.collection('games/' + gid + '/logs').get(); const s = S.fold(q.docs.flatMap(d => { const x = d.data(); return x && Array.isArray(x.acts) ? x.acts : []; })); if (s && s.who && !s.over && new Set(Object.values(s.who).filter(Boolean)).size > 1) return false; } catch (e) { q = null; } }
   delete St.games[gid]; LS.del('g.' + gid); LS.set('games', (LS.get('games') || []).filter(g => g.id !== gid)); if (St.gid === gid) open(null);
-  if (St.db && St.can !== false && St.cloud.has(gid)) { try { const q = await St.db.collection('games/' + gid + '/logs').get(); for (const d of q.docs) await St.db.doc('games/' + gid + '/logs/' + d.id).delete(); await St.db.doc('games/' + gid).delete(); St.cloud.delete(gid); } catch (e) { /* 下次再刪 */ } }
-  emit('games');
+  if (q) { try { for (const d of q.docs) await St.db.doc('games/' + gid + '/logs/' + d.id).delete(); await St.db.doc('games/' + gid).delete(); St.cloud.delete(gid); } catch (e) { /* 下次再刪 */ } }
+  emit('games'); return true;
 }
 function start(fn) { St.fn = fn; document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); (LS.get('games') || []).forEach(g => { if (g && g.id) St.games[g.id] = g; }); const hash = S.Net ? S.Net.good(location.hash) : '', last = LS.get('last'); if (!(hash.length === 6 && S.Net.can() && join(hash)) && last && LS.get('g.' + last)) open(last); connect(); }
 addEventListener('hashchange', () => { const h = S.Net ? S.Net.good(location.hash) : ''; if (h.length === 6 && h !== St.room) join(h); });
 /* 存檔碼：整局動作壓成一段文字，斷網或換裝置時用 */
 const dump = () => St.gid ? 'SIL1:' + btoa(unescape(encodeURIComponent(JSON.stringify([...St.acts.values()])))) : '';
-function load(txt) {
-  try { const a = JSON.parse(decodeURIComponent(escape(atob(String(txt).trim().replace(/^SIL1:/, ''))))); if (!Array.isArray(a) || !a.some(x => x.t === 'new') || !S.fold(a)) return false;
-    const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; tag(); St.acts = new Map(a.map(x => [x.id, x])); St.own = a.slice(); St.saved = 0; St.seen = true; renum(); refold(); if (St.state.cfg.v3 && !St.state.over && !mine().length) push('who', { set: Object.fromEntries(St.state.order.map(i => [i, id])) }); keep(); listen(); flush(); emit('open'); return true;
-  } catch (e) { return false; }
+function load(txt) { try { const a = JSON.parse(decodeURIComponent(escape(atob(String(txt).trim().replace(/^SIL1:/, ''))))); if (!Array.isArray(a) || !a.some(x => x.t === 'new') || !S.fold(a)) return false; copy(a); return true; } catch (e) { return false; } }
+/* 另存一局：動作整份抄過去，每一國都歸這台。原來那一局和房間裡的人都不受影響 */
+function copy(a) {
+  const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; tag(); St.acts = new Map(a.map(x => [x.id, x])); St.own = a.slice(); St.saved = 0; St.seen = true; St.wait = 0; renum(); refold();
+  const s = St.state; if (s.cfg.v3 && !s.over && mine().length < s.order.length) push('fork', { id: gid }); keep(); listen(); flush(); emit('open');
 }
-S.Store = Object.assign(St, { open, create, share, unshare, join, push, undo, start, remove, readonly, mine, dump, load, LS, dev });
+const fork = () => { if (!St.state || St.state.over || readonly()) return false; copy([...St.acts.values()]); return true; };
+S.Store = Object.assign(St, { open, create, share, unshare, join, push, undo, start, remove, readonly, mine, dump, load, fork, LS, dev });
 })(window);

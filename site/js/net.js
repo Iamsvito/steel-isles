@@ -70,6 +70,9 @@ const part = a => { const d = a.id.slice(5, 11), n = parseInt(a.id.slice(11), 36
 function census(l) { const m = {}; l.forEach(a => { const [d, n] = part(a); (m[d] = m[d] || new Set()).add(n); }); const v = {}; for (const d in m) { let k = 0; while (m[d].has(k)) k++; v[d] = [k, m[d].size]; } return v; }
 const fine = a => a && typeof a.id === 'string' && /^\d{5}[a-z0-9]{6}[a-z0-9]{1,6}$/.test(a.id) && Number.isFinite(a.l) && typeof a.t === 'string' && a.t.length < 16;
 
+/* 規則改到不同版的網頁會算出不同結果時，就加 1。同一間房裡有人的網頁比較舊，要請他重新整理 */
+const EV = 2;
+
 class Room {
   /* h: { all() 我有的動作, acts(清單) 收到新的, status(), me() 這台裝置代表誰 } */
   constructor(code, dev, h) { this.code = code; this.dev = dev; this.h = h; this.links = []; this.peers = new Map(); this.sent = new Map(); this.got = false; this.t0 = Date.now(); this.go().catch(() => { this.fail = 1; h.status(); }); }
@@ -83,19 +86,21 @@ class Room {
   on() { return this.links.some(l => l.ok); }
   async cast(o, topic, keep) { if (!this.key || !this.on()) return false; const b = await seal(this.key, Object.assign({ f: this.dev }, o)); this.links.forEach(l => l.pub(this.top + (topic || '/a'), b, keep)); return true; }
   /* 打招呼：太密就合併成一次 */
-  hi(q) { const now = Date.now(); if (now - (this.hiAt || 0) < 1500) { if (!this.hiTm) this.hiTm = setTimeout(() => { this.hiTm = 0; this.hi(q); }, 1600); return; } this.hiAt = now; this.cast({ t: 'hi', n: this.h.me(), v: census(this.h.all()), q: q || 0 }); }
+  hi(q) { const now = Date.now(); if (now - (this.hiAt || 0) < 1500) { if (!this.hiTm) this.hiTm = setTimeout(() => { this.hiTm = 0; this.hi(q); }, 1600); return; } this.hiAt = now; this.cast({ t: 'hi', n: this.h.me(), v: census(this.h.all()), q: q || 0, e: EV }); }
   push(l) { this.mark(l); this.cast({ t: 'acts', a: l }); this.snap(6000); }
   mark(l) { const now = Date.now(); l.forEach(a => this.sent.set(a.id, now)); if (this.sent.size > 3000) this.sent.forEach((t, k) => { if (now - t > 5000) this.sent.delete(k); }); }
   /* 快照：最後動作的人過幾秒存一份，後到的人不必等別人在線 */
   snap(ms) { clearTimeout(this.snTm); const go = () => { const l = this.h.all(); if (!l.length || !this.on() || this.snN === l.length) return; this.snN = l.length; this.cast({ t: 'acts', a: l }, '/s', true); }; if (!ms) go(); else this.snTm = setTimeout(go, ms); }
   async take(topic, b, keep) {
     if (b.length < 30) return; let m; try { m = await open(this.key, b); } catch (e) { return; } if (this.dead || !m || m.f === this.dev || typeof m.f !== 'string') return;
-    if (topic.endsWith('/a') && m.t !== 'bye') { const p = this.peers.get(m.f), n = m.t === 'hi' ? String(m.n || '').slice(0, 12) : p ? p.n : ''; this.peers.set(m.f, { t: Date.now(), n }); if (!p || p.n !== n) this.h.status(); if (!p) this.hi(); }
+    if (topic.endsWith('/a') && m.t !== 'bye') { const p = this.peers.get(m.f), hi = m.t === 'hi', n = hi ? String(m.n || '').slice(0, 12) : p ? p.n : '', e = hi ? +m.e || 1 : p ? p.e : 0; this.peers.set(m.f, { t: Date.now(), n, e }); if (!p || p.n !== n || p.e !== e) this.h.status(); if (!p) this.hi(); }
     if (m.t === 'bye') { this.peers.delete(m.f); this.h.status(); }
     if (m.t === 'acts' && Array.isArray(m.a)) { const l = m.a.filter(fine); if (!keep) this.mark(l); this.got = true; this.h.acts(l); }
     if (m.t === 'hi' && m.v && typeof m.v === 'object') { const mine = census(this.h.all()), v = m.v, at = Date.now(); let lack = false; for (const d in v) if (Array.isArray(v[d]) && v[d][1] > (mine[d] || [0, 0])[1]) lack = true; if (lack) this.hi(1);
       const gap = Object.keys(mine).filter(d => mine[d][1] > ((v[d] || [0, 0])[1] || 0)); if (gap.length) setTimeout(() => { if (this.dead) return; const l = this.h.all().filter(a => { const [d, n] = part(a); return gap.includes(d) && n >= ((v[d] || [0])[0] || 0) && !((this.sent.get(a.id) || 0) > at); }); for (let i = 0; i < l.length; i += 250) { const c = l.slice(i, i + 250); this.mark(c); this.cast({ t: 'acts', a: c }); } }, 60 + Math.random() * 700); }
   }
+  /* 同房的人裡，網頁比這台舊的有幾台；這台是不是比別人舊 */
+  stale() { const l = [...this.peers.values()].map(p => p.e).filter(Boolean); return { old: l.filter(e => e < EV).length, me: l.some(e => e > EV) }; }
   end() { this.snap(0); this.cast({ t: 'bye' }); this.dead = true; clearInterval(this.iv); clearTimeout(this.snTm); clearTimeout(this.hiTm); document.removeEventListener('visibilitychange', this.see); root.removeEventListener('online', this.see); root.removeEventListener('pagehide', this.bye); setTimeout(() => this.links.forEach(l => l.end()), 500); }
 }
 /* 公開網站的網址。Claude 頁面不能開房間，會請人改用這裡 */
