@@ -211,7 +211,7 @@ function opened(why) {
   const s = St.state; if (why === 'open') greeted = null; if (!s || greeted === St.gid) return; greeted = St.gid; const q = St.LS.get('seen'); U.seen = q && q.g === St.gid ? { bat: q.bat, play: q.play } : { bat: s.bat && s.bat.no, play: s.lastPlay && s.lastPlay.id }; if (s.over || lock()) return;
   if (!s.cfg.v3) { U.sheet = { k: 'up3' }; return; } if (s.cfg.v3 < 2 || !s.cfg.mv) act('v3', { v3: 2, mv: 1 });
   if (!mine().length && St.LS.get('watch') !== St.gid) U.sheet = { k: 'who' };
-  else if (mine().length && S.verts(s) && !s.cfg.pc && !U.sheet && St.LS.get('no4') !== St.gid) U.sheet = { k: 'up4' };
+  else if (mine().length && S.verts(s) && !s.cfg.pc && !U.sheet && St.LS.get('no4') !== St.gid && !mine().some(i => { const o = S.loose(s, i); return o.town + o.city; })) U.sheet = { k: 'up4' };   // 城鎮都放好了才問，部隊才知道要站在哪裡
 }
 /* 沒有連線，卻有別人在玩的國家：等不到他們，問要不要另存一局自己玩 */
 let told = null;

@@ -14,7 +14,7 @@ const gift = (k, v) => k === 'way' ? `鐵路或航線 ${v} 段` : k === 'l1u' ? 
 const ASK = { rail: '點一條邊線，蓋鐵路', bridge: '點河上的邊線，蓋橋', ship: '點海邊的邊線，放航線', l1: '新兵師放在哪裡？', l2: '正規師放在哪裡？', l3: '精銳師放在哪裡？', arm: '裝甲師放在哪裡？', art: '砲兵群放在哪裡？', fl: '艦隊放在哪一格海？', air: '空軍停在哪座城鎮？', fort: '哪座城鎮要蓋要塞？', trench: '戰壕挖在哪裡？', up: '要升級哪一支？' };
 const TIP = { rail: '部隊沿著自己的鐵路走，多遠都不用付小麥。', bridge: '算 1 段鐵路。打過河也不會變弱。', ship: '部隊可以沿著航線過海。', l1: '要在自己的城鎮旁邊。這回合還不能動。', arm: '一次可以走 2 格。這回合還不能動。', art: '旁邊的格子進攻時，攻擊 +2。', fl: '一次走 2 格海，也能載部隊登陸。', air: '離自己的城鎮 3 格以內，打仗都能幫忙。', fort: '旁邊的格子防守 +2，而且要四周全部被佔才會被攻下。', trench: '那一格防守 +1。部隊離開就沒了。', up: '1 級變 2 級，2 級變 3 級。' };
 const HEXY = k => !['rail', 'bridge', 'ship', 'air', 'fort'].includes(k), dotsOf = l => l.map(q => Object.assign({ i: q.e != null ? q.e : q.v }, q)), marksOf = l => { const o = {}; l.forEach(q => { o[q.c] = 1; }); return o; };
-const spotsCard = (s, n, w, fix) => { const l = B.spots(s, n, w, fix); return !l.length ? null : HEXY(w) ? { mark: marksOf(l), hit: 'laid', miss: '點亮起來的格子。' } : { dots: dotsOf(l), on: 'laid' }; };
+const spotsCard = (s, n, w, fix) => { const l = B.spots(s, n, w, fix); return !l.length ? null : HEXY(w) ? { mv: marksOf(l), hit: 'laid', miss: '點黃框的格子。' } : { dots: dotsOf(l), on: 'laid' }; };
 const payText = c => Object.keys(c).map(k => `${CN[k]} ${c[k]}`).join('、');
 function pay(s, n, w) { const t = B.toll(s, n, w), f = t ? t.free : B.credit(s, n, w); return f ? `<p class="ok">這次不用付${s.bag[n][f] > 1 ? `，還有 ${s.bag[n][f]} ${UNIT[w] || '次'}` : ''}。</p>` : t ? `<p class="payit">先付 ${cost(t.c)}</p>${t.less ? '<p class="hint">有「土木測量」：這回合第一段少付 1 張，自己挑。</p>' : ''}` : ''; }
 const MODE = {
@@ -24,7 +24,7 @@ const MODE = {
   /* 軍隊：先點自己的部隊 */
   army(s, o, n) {
     const l = ready(s, n); if (!Object.keys(l).length) return null; const war = S.warsOf(s, n).length;
-    return { n, k: 'mode', back: 1, tag: '軍隊', h: '點你的部隊', b: `<p>亮起來的，這回合還能動。點一下，再點要去的地方。</p>${war ? '' : '<p class="hint">想打別的國家，要先按「找別國」宣戰。</p>'}`, mark: l, hit: 'march', miss: '點亮起來的格子，那裡有你的部隊。' };
+    return { n, k: 'mode', back: 1, tag: '軍隊', h: '點你的部隊', b: `<p>黃框裡的，這回合還能動。點一下，再點要去的地方。</p>${war ? '' : '<p class="hint">想打別的國家，要先按「找別國」宣戰。</p>'}`, mv: l, hit: 'march', miss: '點黃框的格子，那裡有你的部隊。' };
   },
   go(s, o, n) {
     const here = B.inHex(s, o.c).filter(i => s.men[i].n === n && B.fresh(s, i)); o.u = o.u.filter(i => here.includes(i)); if (!here.length) return null; if (!o.u.length) o.u = here.slice(0, 1);

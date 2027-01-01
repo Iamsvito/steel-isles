@@ -111,10 +111,10 @@ button:disabled{opacity:.42;cursor:default}
 .blds{display:grid;gap:0}.bld{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;min-height:62px}.bld>span:first-child{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}.bld b{font-size:18px;line-height:1.25}.bld small{grid-column:2}.bld>span:first-child>b:first-child,.bld>span:first-child>b:first-child+small{grid-column:1/-1}.bld .hs{grid-row:span 2}.bld:hover:not(:disabled){background:var(--pane)}.bld>.num{font-size:24px}
 
 /* 棋子和軍隊 */
-.mv{fill:rgb(255 243 176/.14);stroke:#fff3b0;stroke-width:7}.bdg{width:26px;height:29px;flex:none}
+.mvo{fill:none;stroke:#13222b;stroke-opacity:.72;stroke-width:13}.mv{fill:rgb(255 236 120/.22);stroke:#ffe14d;stroke-width:7.500}.bdg{width:26px;height:29px;flex:none}
 .sq{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 10px}.sq>span{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px}.sq .off{opacity:.5}
 .sqs .nat{padding:5px 11px 5px 8px;line-height:1.25;text-align:left}.sqs .nat.on{background:none;color:inherit;border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}.sqs .nat:not(.on) .bdg{opacity:.45}.sqs .nat small{display:block}
-.leg{display:flex;gap:20px;margin:12px 0 2px;font-size:15px!important;font-weight:600}.leg span{display:inline-flex;align-items:center;gap:8px}.leg i{width:22px;height:20px;border:3.500px solid #d9ad12;border-radius:4px;background:rgb(255 243 176/.45)}.leg .hitk{border:3.500px dashed #d9489f;background:none}
+.leg{display:flex;gap:20px;margin:12px 0 2px;font-size:15px!important;font-weight:600}.leg span{display:inline-flex;align-items:center;gap:8px}.leg i{width:22px;height:20px;border:3.500px solid #ffe14d;border-radius:4px;background:rgb(255 236 120/.3);box-shadow:0 0 0 1.500px #13222b}.leg .hitk{border:3.500px dashed #d9489f;background:none;box-shadow:none}
 .vs{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin:4px 0 6px}.vs small{font-weight:600}.vs>div+div{border-left:1px solid var(--line);padding-left:16px}.free{color:var(--pos);font-size:18px}.what{margin:6px 0 12px;font-size:17px;line-height:1.5}
 
 /* 三條科技樹：一欄一條，同一級排在同一列 */

@@ -80,7 +80,7 @@ function marks(c, o, X, Y, r, k, L) {
   ringOf(o.lit, '#fff3b0', 5); ringOf(o.mark, '#ff9ad3', 4, [9, 5]);
   if (o.rob != null) put(S.ROB, X(o.rob) + 25 * z, Y(o.rob) + 12 * z, 1.3 * z, '#1b2a33', '#fff', 4);
   Object.keys(o.stop || {}).forEach(i => { const x = X(+i) - 26 * z, y = Y(+i) + 10 * z; c.beginPath(); c.arc(x, y, 11 * z, 0, 7); c.fillStyle = '#1b2a33'; c.fill(); c.lineWidth = 2 * z; c.strokeStyle = '#fff'; c.stroke(); c.font = `700 ${13 * z}px "PingFang TC","Noto Sans TC",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('停', x, y); });
-  ringOf(o.mv, '#fff3b0', 5);
+  ringOf(o.mv, 'rgba(19,34,43,.75)', 8); ringOf(o.mv, '#ffe14d', 4.5);
   /* 可以點的邊線畫在城鎮下面 */
   (o.dots || []).filter(q => q.x1 != null).forEach(q => { const [a, b] = at({ x: q.x1 * .8 + q.x2 * .2, y: q.y1 * .8 + q.y2 * .2 }), [d, e] = at({ x: q.x1 * .2 + q.x2 * .8, y: q.y1 * .2 + q.y2 * .8 }); c.lineCap = 'round'; [['#a31c78', 18], ['#fff', 9]].forEach(([s, w]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.strokeStyle = s; c.lineWidth = Math.max(w / 3, w * z); c.stroke(); }); });
   (o.sites || []).forEach(q => { const [x, y] = at(q), w = q.n === 'white', s = (o.hs || .62) * z; put(S.HOUSE[q.k], x, y, s, S.NC[q.n], w ? dark : '#fff', w ? 4 : 6); if (q.cap) put(S.STAR, x, y + (q.k === 'city' ? 11 : 6) * s, s, w ? dark : '#fff'); if (q.o) put(S.FLAG, x + (q.k === 'city' ? 18 : 6) * s, y - 6 * s, s, S.NC[q.o], dark, 4); });
