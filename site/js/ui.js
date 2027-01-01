@@ -9,7 +9,7 @@ const yearMark = y => { const a = String(y); return `<div class="yr num" aria-la
 function head(s) {
   const M = mine(), now = s.step === 'C' ? S.seat(s) : null, V = s.cfg.v3, n = St.net && St.net.on() ? St.net.peers.size + 1 : 0, link = St.room ? n ? `${n} 台連線` : '連線中…' : rooms() ? '' : { wait: '連線中斷' }[St.link] || '';
   return `<div class="bar">${yearMark(s.year)}<div class="ttl"><b>第 ${s.round} 回合</b><span>共 ${s.last} 回合，${AGES[s.age].n}</span></div><div class="tools">${link ? btn('sheet', rooms() ? 'room' : 'menu', link, 'tl ln') : ''}${btn('page', 'rules', '規則', 'tl')}${btn('sheet', 'menu', '選單', 'tl')}</div></div>
-  <div class="nts" style="--n:${s.order.length}">${map(s.order, i => { const x = s.N[i]; return `<button class="nt${i === now ? ' on' : ''}${M.length && M.length < s.order.length && M.includes(i) ? ' you' : ''}" data-a="nation" data-v="${i}" style="--c:${S.NC[i]}" aria-label="${nm(s, i)}${V ? `，錢 ${x.gold} 英鎊` : ''}，${S.vp(s, x).v} 分"><span class="nn"><i class="flag" style="--c:${S.NC[i]}"></i>${nm(s, i)}</span>${V ? `<b class="num">£${x.gold}</b>` : ''}<small>${S.vp(s, x, s.over).v} 分</small></button>`; })}</div>${lock() ? '<p class="link">你目前只能看。要一起玩，請開局的人在分享選單用 email 把你加成編輯者。</p>' : ''}`;
+  <div class="nts" style="--n:${s.order.length}">${map(s.order, i => { const x = s.N[i]; return `<button class="nt${i === now ? ' on' : ''}${M.length && M.length < s.order.length && M.includes(i) ? ' you' : ''}" data-a="nation" data-v="${i}" style="--c:${S.NC[i]}" aria-label="${nm(s, i)}${V ? `，錢 ${x.gold} 英鎊` : ''}，${S.vp(s, x).v} 分"><span class="nn"><i class="flag${'white orange'.includes(i) ? ' dk' : ''}" style="--c:${S.NC[i]}"></i>${nm(s, i)}</span>${V ? `<b class="num">£${x.gold}</b>` : ''}<small>${S.vp(s, x, s.over).v} 分</small></button>`; })}</div>${lock() ? '<p class="link">你目前只能看。要一起玩，請開局的人在分享選單用 email 把你加成編輯者。</p>' : ''}`;
 }
 const TABS = [['map', '地圖'], ['mkt', '市場'], ['nat', '國家'], ['world', '世界']];
 const TI = { map: '<path d="M12 3l7.500 4.300v9.400L12 21l-7.500-4.300V7.300Z"/><path d="M12 8v8M8 10l8 4M16 10l-8 4"/>', mkt: '<path d="M4 20V10M10 20V5M16 20v-8M21 20H2"/>', nat: '<path d="M3 20h18M5 20v-9M10 20v-9M14 20v-9M19 20v-9M3 10l9-6 9 6Z"/>', world: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c6 6 6 12 0 18M12 3c-6 6-6 12 0 18"/>' };
@@ -70,10 +70,13 @@ function roomSheet(s) {
   return `${closeX}<h2>房間 ${St.room}</h2>${qr(roomURL())}<p class="center">掃這個 QR 碼，或在首頁輸入房號</p><div class="r wrap mid">${btn('copy', 'room', '複製連結', 'go')}${navigator.share ? btn('sendroom', null, '傳給朋友', 'bt') : ''}</div>
   <p class="lab">${on ? `現在有 ${N.peers.size + 1} 台在線上` : '正在連線，連上就會自動同步'}</p>${s && s.who ? `<div class="tbl">${map(s.order, i => `<div class="rw"><div>${who(s, i)}</div><small>${K.device(s, i)}</small></div>`)}</div>` : ''}<div class="r wrap">${btn('sheet', 'who', '換國家', 'bt sm')}${btn('unshare', null, '離開房間', 'tx')}</div>${!on && N && Date.now() - N.t0 > 15000 ? '<p class="warn">一直連不上的話，可能是學校或公司的網路擋住了，換成手機網路試試。按過的都存在這台裝置，連上就會補傳。</p>' : ''}`;
 }
+/* 剛連上的前幾秒還不知道誰在線上，先不要讓人接手別人的國家 */
+let whoTm = 0;
+const unsure = () => { const t = St.net ? 9000 - (Date.now() - St.net.t0) : 0; if (t > 0 && !whoTm) whoTm = setTimeout(() => { whoTm = 0; paint(); }, t + 200); return t > 0; };
 function whoSheet(s, k) {
-  const M = mine(), host = k.host, cloud = !St.room;
+  const M = mine(), host = k.host, cloud = !St.room, soon = unsure();
   return `${M.length ? closeX : ''}<h2>你要玩哪一國？</h2><p>${host ? '其他國家留給朋友選。' : '選好以後，這台裝置只能按自己的國家。'}</p><div class="tbl">${map(s.order, i => { const h = s.who[i], own = h === St.id, extra = h && !own && s.order.filter(j => s.who[j] === h).length > 1, on = online(i);
-    const b = own ? host ? btn('claim', i, '我玩這一國', 'go sm') : M.length > 1 ? btn('free1', i, '放掉', 'bt sm') : '<b>你</b>' : !h || extra ? btn('claim', i, M.length && !host ? '也玩這一國' : '我玩這一國', 'go sm') : on ? '<small>有人在玩</small>' : btn('claim', i, '接手', 'bt sm'); return `<div class="rw"><div>${who(s, i)}<small>${own ? '這台裝置' : extra ? '可以選' : K.device(s, i)}</small></div>${b}</div>`; })}</div>
+    const b = own ? host ? btn('claim', i, '我玩這一國', 'go sm') : M.length > 1 ? btn('free1', i, '放掉', 'bt sm') : '<b>你</b>' : !h || extra ? btn('claim', i, M.length && !host ? '也玩這一國' : '我玩這一國', 'go sm') : on ? '<small>有人在玩</small>' : soon ? '<small>看看他在不在……</small>' : btn('claim', i, '接手', 'bt sm'); return `<div class="rw"><div>${who(s, i)}<small>${own ? '這台裝置' : extra ? '可以選' : h && soon && !on ? '有人選了' : K.device(s, i)}</small></div>${b}</div>`; })}</div>
   ${M.length === s.order.length ? '' : btn('claimall', null, '全部由這台輪流玩', 'tx')}${!M.length || host ? btn('watch', null, '這台只看，不玩', 'tx') : ''}${cloud && !M.length ? '<p class="hint">這局是在別台裝置開的。</p>' : ''}`;
 }
 function waiting() {
@@ -160,7 +163,8 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
   if (e.target.id === 'findf') { const v = $('#find').value; K.loadWorld().then(ok => { if (!ok) return toast('地形資料載不下來。'); const q = S.geo.find(v); if (!q) return toast(`找不到「${v.trim()}」。試試附近的大城市或國名。`); const g = K.pkState().g; g.lon = q.lon; g.lat = q.lat; g.w = q.z ? Math.min(27, q.z) : Math.min(g.w, 2); K.pkReset(); $('#find').blur(); mount(); }); } });
 document.addEventListener('click', e => { const c = e.target.closest('canvas[data-atlas=shop]'); if (!c) return; const r = c.getBoundingClientRect(), k = S.atlas.hit(c, e.clientX - r.left, e.clientY - r.top); if (k >= 0) A.cell(k); });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.rn && t.value.trim()) act('name', { n: t.dataset.rn, name: t.value.trim() }); });
-$('#sheet').addEventListener('close', () => { if (U.sheet) { U.sheet = null; } last.sheet = null; });
+/* 關閉的通知會晚一點才到。這時如果已經又打開別的面板，就不要理它 */
+$('#sheet').addEventListener('close', e => { if (e.target.open) return; U.sheet = null; last.sheet = null; });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') { U.sheet = null; paint(); } });
 wide.addEventListener('change', paint);
 

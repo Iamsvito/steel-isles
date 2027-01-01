@@ -1,7 +1,7 @@
 /* 鋼鐵列島：市場、國家、世界三頁，還有從下面彈出來的面板。平常收著，要看才打開。 */
 (function () {
 'use strict';
-const K = window.SIL.kit, { S, St, $, rnd, roll100, d6, sg, map, newBt, U, flag, who, btn, CG, cg, cost, stepper, natbar, fold, closeX, lock, names, toast, A, act, topNow, by, esc, me, mine, shared, turn, warWhy, big, kind, nm, undress } = K;
+const K = window.SIL.kit, { S, St, $, rnd, roll100, d6, sg, map, newBt, U, flag, who, btn, CG, cg, cost, stepper, natbar, fold, closeX, lock, names, toast, A, act, topNow, by, esc, me, mine, shared, turn, warWhy, big, kind, nm, spotOf, undress } = K;
 const { G, GOODS, AGES, LENS, IGS, CATS, LAWS, TRAITS, TRACKS, FOCUS, BRANCH, UNITS, TERRAIN, TAC_A, GOALS, PACTS, AMBS, NC } = S;
 const P = v => Math.round(v * 100) + '%', stabName = v => v <= 0 ? '革命' : v <= 3 ? '動盪' : v >= 8 ? '團結' : '平穩';
 
@@ -73,7 +73,7 @@ function world(s) {
 function warCard(s, w) {
   const ww = w.id === 'ww', n = me(s), k = n && S.sideOf(w, n), side = q => map(w[q], i => `<div class="ws"><span>${who(s, i)}</span><div class="meter"><i style="width:${Math.min(100, w.ws[i] * 10)}%"></i></div><b class="num ${w.ws[i] <= 2 ? 'neg' : ''}">${w.ws[i]}</b></div>`), occ = s.occ.filter(o => S.sideOf(w, o.by) && S.sideOf(w, o.from));
   const foe = k && w[k === 'a' ? 'd' : 'a'], lead = k && w[k][0] === n, out = q => w[q].every(i => w.ws[i] <= 0), all = [...w.a, ...w.d];
-  return `<section class="card hot"><h2>${ww ? '世界大戰' : `${nm(s, w.a[0])}和${nm(s, w.d[0])}的戰爭`}</h2><p class="hint">${ww ? '結束時，戰爭支持度平均比較高的一邊，每國 +3 分。' : '戰爭支持度歸 0 就要投降。'}</p><div class="sides"><div>${side('a')}</div><div>${side('d')}</div></div>${occ.length ? `<p class="hint">${map(occ, o => `${nm(s, o.by)}佔著${nm(s, o.from)}的${kind(o)}${esc(o.v != null ? S.spot(s, o.v) : S.where(s, o.at))}。`)}</p>` : ''}
+  return `<section class="card hot"><h2>${ww ? '世界大戰' : `${nm(s, w.a[0])}和${nm(s, w.d[0])}的戰爭`}</h2><p class="hint">${ww ? '結束時，戰爭支持度平均比較高的一邊，每國 +3 分。' : '戰爭支持度歸 0 就要投降。'}</p><div class="sides"><div>${side('a')}</div><div>${side('d')}</div></div>${occ.length ? `<p class="hint">${map(occ, o => `${nm(s, o.by)}佔著${spotOf(s, o)}。`)}</p>` : ''}
   ${k && !ww ? `<div class="r wrap">${lead ? btn('peace', w.id, '求和', 'bt sm') : ''}${lead ? btn('sheet', 'yield,' + w.id, '投降', 'bt sm') : ''}${out(k === 'a' ? 'd' : 'a') && !out(k) ? btn('force', w.id, '要他投降', 'go sm') : ''}${S.verts(s) ? '' : btn('takeold', w.id, '登記攻下城鎮', 'bt sm')}</div>` : ''}${n && !k && !ww ? `<div class="r wrap">${map(['a', 'd'], q => btn('joinw', `${w.id},${q}`, `幫${nm(s, w[q][0])}`, 'bt sm'))}</div>` : ''}${ww && k ? `<div class="r wrap">${btn('bloc', k === 'a' ? 'd' : 'a', '我要換到另一邊', 'bt sm')}</div>` : ''}</section>`;
 }
 
@@ -133,7 +133,7 @@ const PANEL = {
     <p class="hint">${k.g.length ? `付 ${pay} 政治點，你有 ${N.pp} 點。${N.pp < pay ? '點數不夠，每回合結算會多 2 點。' : ''}${free ? '他惡名昭彰，第一個要求免費。' : ''}` : '先選一個。'}</p>${btn('dowar', null, '送出', 'go full', !k.g.length || N.pp < pay)}${sur && k.g.length ? btn('dpwar', null, '不宣而戰：直接開打，惡名再 +2', 'bt') : ''}`;
   },
   hit(s, k) { return K.battle(s, k); },
-  peace(s, k) { const w = s.wars.find(x => x.id === k.w), n = me(s); if (!w) return ''; const q = S.sideOf(w, n), f = w[q === 'a' ? 'd' : 'a'][0], occ = s.occ.filter(o => S.sideOf(w, o.by) && S.sideOf(w, o.from)); k.keep = k.keep || []; return `${closeX}<h2>跟${nm(s, f)}求和</h2><p>他答應就停戰，沒有人算輸。</p>${occ.length ? `<p class="lab">被佔走的城鎮會還回去。談好要留下的，點一下</p><div class="chips">${map(occ, o => `<button class="nat${k.keep.includes(o.id) ? ' on' : ''}" data-a="keepo" data-v="${o.id}">${nm(s, o.by)}留下${nm(s, o.from)}的${kind(o)}${esc(o.v != null ? S.spot(s, o.v) : S.where(s, o.at))}</button>`)}</div>` : ''}${btn('dopeace', `${w.id},${f}`, '送出', 'go full')}`; },
+  peace(s, k) { const w = s.wars.find(x => x.id === k.w), n = me(s); if (!w) return ''; const q = S.sideOf(w, n), f = w[q === 'a' ? 'd' : 'a'][0], occ = s.occ.filter(o => S.sideOf(w, o.by) && S.sideOf(w, o.from)); k.keep = k.keep || []; return `${closeX}<h2>跟${nm(s, f)}求和</h2><p>他答應就停戰，沒有人算輸。</p>${occ.length ? `<p class="lab">被佔走的城鎮會還回去。談好要留下的，點一下</p><div class="chips">${map(occ, o => `<button class="nat${k.keep.includes(o.id) ? ' on' : ''}" data-a="keepo" data-v="${o.id}">${nm(s, o.by)}留下${spotOf(s, o)}</button>`)}</div>` : ''}${btn('dopeace', `${w.id},${f}`, '送出', 'go full')}`; },
   yield(s, k) { const w = s.wars.find(x => x.id === k.v), n = me(s); if (!w) return ''; const f = w[S.sideOf(w, n) === 'a' ? 'd' : 'a']; return `${closeX}<h2>真的要投降？</h2><p>${names(s, f)}的要求會全部生效：</p><ul>${map(w.goals.filter(g => f.includes(g.by)), g => `<li>${nm(s, g.by)}要你${by(GOALS, g.g).q}</li>`)}</ul>${btn('yield', `${w.id},${n}`, '投降', 'go full')}`; },
   takeold(s, k) { const w = s.wars.find(x => x.id === k.w), n = me(s); if (!w || !S.sideOf(w, n)) return ''; return `${closeX}<h2>攻下了誰的城鎮？</h2>${map(w[S.sideOf(w, n) === 'a' ? 'd' : 'a'], i => `<p class="lab">${nm(s, i)}</p><div class="acts two">${btn('took', `${i},town,`, '村莊', 'ac', !s.N[i].town)}${btn('took', `${i},city,`, '城市', 'ac', !s.N[i].city)}${btn('took', `${i},city,1`, '首都', 'ac', !s.N[i].city)}</div>`)}`; },
   laws(s) { const n = s.N[me(s)]; return `${closeX}<h2>要改哪一類法律？</h2><div class="acts">${map(CATS, c => btn('law', c.id, `${c.n}<small>現在是「${LAWS[c.id][n.laws[c.id]].n}」</small>`, 'ac'))}</div>`; },

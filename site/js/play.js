@@ -7,6 +7,9 @@ const K = window.SIL.kit, { S, St, $, rnd, seed, d6, map, newBt, U, acked, ack, 
 const { AGES, LENS, TRAITS, FOCUS, RESULTS, TERRAIN, TAC_A, TAC_D, GOALS, PACTS, EVENTS, AMBS, STEPS, TILES, PIP, NC } = S;
 const nm = (s, i) => esc(S.nm(s, i)), kind = c => c.cap ? '首都' : c.k === 'city' ? '城市' : '村莊';
 
+/* 被佔走的城鎮怎麼稱呼：巴黎旁邊的法國村莊 */
+const spotOf = (s, o) => { const p = o.v != null ? S.spot(s, o.v) : S.where(s, o.at); return `${p ? esc(p) + '旁邊的' : ''}${nm(s, o.from)}${kind(o)}`; };
+
 /* ---------- 誰在操作 ---------- */
 const mine = () => St.mine(), shared = () => mine().length > 1;
 /* 這台裝置管著所有還在玩的國家：大家輪流用同一台 */
@@ -157,7 +160,7 @@ const P = {
   side(s, q) { const p = s.play, a = p.a[0], d = p.d[0]; return { n: q.n, k: 'war', tag: '要不要幫忙', h: `${nm(s, a)}向${nm(s, d)}宣戰`, b: `<p>${nm(s, a)}要${nm(s, d)}${wish(p, a)}。你要幫誰？</p><div class="acts">${btn('side', q.n + ',', '都不幫<small>跟我沒關係</small>', 'ac')}${btn('side', q.n + ',a', `${flag(a)}幫${nm(s, a)}<small>一起打${nm(s, d)}</small>`, 'ac')}${btn('side', q.n + ',d', `${flag(d)}幫${nm(s, d)}<small>一起擋${nm(s, a)}</small>`, 'ac')}</div>` }; },
   ask(s, q) {
     const x = q.q; if (x.k === 'pact') return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想跟你簽「${PACTS[x.p].n}」`, b: `<p>${PACTS[x.p].d}。${PACTS[x.p].r} 回合。</p><div class="two2">${big('ans', x.id + ',1', '好', '', 'yes')}${big('ans', x.id + ',', '不要')}</div>` };
-    const occ = s.occ.filter(o => (x.keep || []).includes(o.id)); return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想停戰`, b: `<p>雙方都不算輸贏，回到打仗以前的樣子。${occ.length ? `但是${occ.map(o => `${nm(s, o.by)}要留下${nm(s, o.from)}的${kind(o)}${esc(o.v != null ? S.spot(s, o.v) : S.where(s, o.at))}`).join('，')}。` : '佔走的城鎮都還回去。'}</p><div class="two2">${big('ans', x.id + ',1', '好，停戰', '', 'yes')}${big('ans', x.id + ',', '繼續打')}</div>` };
+    const occ = s.occ.filter(o => (x.keep || []).includes(o.id)); return { n: q.n, tag: '有人找你', h: `${nm(s, x.a)}想停戰`, b: `<p>雙方都不算輸贏，回到打仗以前的樣子。${occ.length ? `但是${occ.map(o => `${nm(s, o.by)}要留下${spotOf(s, o)}`).join('，')}。` : '佔走的城鎮都還回去。'}</p><div class="two2">${big('ans', x.id + ',1', '好，停戰', '', 'yes')}${big('ans', x.id + ',', '繼續打')}</div>` };
   },
   give(s, q) { const g = q.g, V = S.verts(s); return { n: q.n, tag: '你贏了', h: `挑一座${nm(s, g.from)}的${g.k === 'city' ? '城市' : '村莊'}`, b: '<p>點地圖上的圓點，那座就變成你的。</p>', dots: V.filter(v => { const c = s.sites[v.i]; return c && c.n === g.from && c.k === g.k && !c.o; }), give: g.id }; },
   lose(s, q) { const w = q.w, k = S.sideOf(w, q.n), f = w[k === 'a' ? 'd' : 'a']; return { n: q.n, k: 'war', tag: '戰爭', h: '撐不下去了', b: `<p>你的戰爭支持度歸 0，必須向${names(s, f)}投降。</p><ul>${map(w.goals.filter(g => f.includes(g.by)), g => `<li>${nm(s, g.by)}要你${by(GOALS, g.g).q}</li>`)}</ul>`, go: ['yield', w.id + ',' + q.n, '投降'] }; },
@@ -230,7 +233,7 @@ function goBar(s, c) {
 function over(s, c) {
   const m = S.mapOf(s), V = S.verts(s), own = {}, real = {}; m.c.forEach((_, k) => { if (s.own[k] && s.own[k] !== '-') own[k] = s.own[k]; const h = S.holder(s, k); if (h) real[k] = h; });
   const w = Math.max(...m.rows), px = (K.wide.matches ? Math.max(360, innerWidth - 440) : innerWidth) * U.zoom / w, dr = Math.min(20, Math.max(9, 8 * 86.6 / px)), hs = Math.min(1.05, Math.max(.74, 23 * 86.6 / px / 36));
-  return { nats: s.order, own, real, gone: s.gone, mob: s.mob, rob: s.rob, stop: s.stop, coord: 1, tap: 'map', pad: 14, sites: Object.keys(s.sites || {}).map(v => Object.assign({ x: V[v].x, y: V[v].y }, s.sites[v])), dots: c.dots, mark: c.mark, lit: c.lit, sel: c.sel ? c.sel.h : null, at: c.at, dr, hs };
+  return { nats: s.order, own, real, gone: s.gone, mob: s.mob, rob: s.rob, stop: s.stop, coord: 1, tap: 'map', pad: 14, few: px < 50, /* 手機上格子太小，地名等放大或點到再寫 */ sites: Object.keys(s.sites || {}).map(v => Object.assign({ x: V[v].x, y: V[v].y }, s.sites[v])), dots: c.dots, mark: c.mark, lit: c.lit, sel: c.sel ? c.sel.h : null, at: c.at, dr, hs };
 }
 function stage(s, c) {
   const m = s.map && S.mapOf(s); if (!m) return ''; const real = m.geo && U.view === 'real', w = Math.max(...m.rows), h = (m.rows.length - 1) * .866 + 1.155, o = over(s, c), z = U.zoom;
@@ -288,5 +291,5 @@ Object.assign(A, {
   nat(v) { U.nat = v; U.cart = {}; K.paint(); },
   zoom2(v) { const b = $('#mbox'), i = b && b.firstElementChild, x = i ? (b.scrollLeft + b.clientWidth / 2) / i.clientWidth : .5, y = i ? (b.scrollTop + b.clientHeight / 2) / i.clientHeight : .5; U.zoom = S.clamp(Math.round((U.zoom + (+v) * .7) * 10) / 10, 1, 3.1); K.paint(); const c = $('#mbox'); if (c) { const j = c.firstElementChild; c.scrollLeft = x * j.clientWidth - c.clientWidth / 2; c.scrollTop = y * j.clientHeight - c.clientHeight / 2; } },
 });
-Object.assign(K, { mine, shared, alone, asked, noted, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, undress, talkRow, robber });
+Object.assign(K, { mine, shared, alone, asked, noted, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, spotOf, undress, talkRow, robber });
 })();
