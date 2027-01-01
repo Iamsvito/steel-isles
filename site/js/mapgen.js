@@ -226,5 +226,5 @@ function fill(map, seed, boxes) {
 /* 逐排唸出來，一個人唸、其他人擺 */
 function readout(map) { const L = layout(map.rows), nm = map.nm; return map.rows.map((n, r) => ({ r: String.fromCharCode(65 + r), l: L.filter(c => c.r === r).map(c => { const x = map.c[c.k], land = x.t && x.t !== 's' && x.t !== OFF; return (land && nm && nm[c.k] ? nm[c.k] + ' ' : '') + (x.t === OFF ? '界外' : x.t ? TILES[x.t].n : '空') + (x.n ? ' ' + x.n : '') + (x.g ? `（守軍 ${x.g}）` : ''); }) })); }
 
-Object.assign(S, { DIR, sideOf, nextTo: at, flow, spans, toSea, mouths, mend, course, banks, sail, strips, streams, SIDE, PIECE, TILES, LAND5, PIP, PRESETS, SHAPES, layout, coord, stock, gen, audit, corners, cross, starts, encode, decode, blank, fill, readout, mapPorts: ports, numberMap: number });
+Object.assign(S, { DIR, edgeOf: sideOf, nextTo: at, flow, spans, toSea, mouths, mend, course, banks, sail, strips, streams, SIDE, PIECE, TILES, LAND5, PIP, PRESETS, SHAPES, layout, coord, stock, gen, audit, corners, cross, starts, encode, decode, blank, fill, readout, mapPorts: ports, numberMap: number });
 })(typeof window !== 'undefined' ? window : globalThis);
