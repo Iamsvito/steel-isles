@@ -178,12 +178,14 @@ function news() {
   const x = s.log.slice(heard.n).filter(y => y.k !== 'news' && !(y.n && mine().includes(y.n))).pop(); heard.n = s.log.length; const t = K.turn(s) && !K.alone(s) ? S.at(s) : '';
   if (t && t !== heard.turn) { toast('輪到你了！'); try { navigator.vibrate && navigator.vibrate(80); } catch (e) { /* 不能震動 */ } } else if (x && !K.asked(s)) toast(x.t); heard.turn = t;
 }
-function opened() {
-  const s = St.state; if (!s) return; const q = St.LS.get('seen'); U.seen = q && q.g === St.gid ? { bat: q.bat, play: q.play } : { bat: s.bat && s.bat.no, play: s.lastPlay && s.lastPlay.id }; if (s.over || lock()) return;
+/* 打開一局時問一次：舊戰局要不要換新版、這台玩哪一國。雲端的局晚一點才到，到了再問 */
+let greeted = null;
+function opened(why) {
+  const s = St.state; if (why === 'open') greeted = null; if (!s || greeted === St.gid) return; greeted = St.gid; const q = St.LS.get('seen'); U.seen = q && q.g === St.gid ? { bat: q.bat, play: q.play } : { bat: s.bat && s.bat.no, play: s.lastPlay && s.lastPlay.id }; if (s.over || lock()) return;
   if (!s.cfg.v3) U.sheet = { k: 'up3' }; else if (!mine().length && St.LS.get('watch') !== St.gid) U.sheet = { k: 'who' };
 }
 const boot = d => { if (d && d.u) { ['tab', 'page', 'nat', 'setup', 'bt', 'ws', 'cart', 'view', 'zoom'].forEach(k => { if (d.u[k] !== undefined) U[k] = d.u[k]; }); if (!['map', 'mkt', 'nat', 'world'].includes(U.tab)) U.tab = 'map'; if (U.setup && U.setup.i == null) U.setup = null; } setInterval(() => { if (St.wait || (St.net && !St.net.on())) paint(); }, 4000);
-  St.start(why => { if (why === 'open') opened(); if (why === 'remote') news(); else if (St.state && heard.g === St.gid) heard.n = St.state.log.length; else news(); paint(); }); opened(); paint(); };
+  St.start(why => { opened(why); if (why === 'remote') news(); else if (St.state && heard.g === St.gid) heard.n = St.state.log.length; else news(); paint(); }); opened(); paint(); };
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ u: { tab: U.tab, page: U.page, nat: U.nat, setup: U.setup, bt: U.bt, ws: U.ws, cart: U.cart, view: U.view, zoom: U.zoom } }));
 if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
