@@ -210,8 +210,8 @@ function costs(s, n) {
 /* 分數明細 */
 function vp(s, n, fin) {
   const l = [], occ = occOf(s, n.id).length, f = fx(s, n);
-  if (n.town) l.push(['省城', n.town]);
-  if (n.city) l.push(['工業城', n.city * 2]);
+  if (n.town) l.push(['村莊', n.town]);
+  if (n.city) l.push(['城市', n.city * 2]);
   if (occ) l.push(['佔領的城鎮', occ * (f.occ ? 2 : 1)]);
   const m = TRACKS.filter(t => s.metro[t.id] === n.id).length; if (m) l.push(['世界都市', m * 2]);
   if (s.title.rail === n.id) l.push(['鐵路大王', 2]);
@@ -367,7 +367,7 @@ function startWar(s, p, id) {
 }
 
 /* 3.0 的宣戰：該回答的都答了就揭曉。有一邊退讓時，其他國家選哪邊都一樣，不必等 */
-function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if (p.pa === 'war' && p.pd === 'war' && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; return H.fin(s, {}); }
+function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if (p.pa === 'war' && p.pd === 'war' && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; H.fin(s, {}); if (s.lastPlay) Object.assign(s.lastPlay, { id: p.id, g: p.goals[0].g }); return s; }
 /* 國力以外，蓋了什麼會改哪個數字 */
 const BUILT = { ship: n => { n.ship++; }, fleet: n => { n.ship++; }, inf: n => { n.army++; }, up: n => { n.army++; }, arm: n => { n.army += 3; } };
 
@@ -497,7 +497,10 @@ const H = {
   amb(s, d) { const n = s.N[d.n]; if (n) n.pick = d.i ? 1 : 0; return s; },
   ambok(s, d) { const n = s.N[d.n]; if (n) n.ambOk = !!d.v; return s; },
   port(s, d) { const n = s.N[d.n]; if (n && (d.g === 'any' || G[d.g])) { if (d.v) n.ports[d.g] = 1; else delete n.ports[d.g]; } return s; },
-  map(s, d) { s.map = d.code || null; s.own = {}; s.gone = {}; if (v3(s)) { Object.values(s.sites).forEach(c => { delete c.o; }); s.sites = {}; s.mob = {}; s.stop = {}; s.rob = s.rob0 = null; s.give = []; } return s; },
+  map(s, d) {
+    /* 3.0：形狀一樣的地圖只是改板塊或數字，城鎮和旗子留著；形狀不同就全部收回，重放一次 */
+    if (v3(s)) { const a = mapOf(s), o = a && a.rows.join(), b = S.decode && S.decode(d.code); if (b && o === b.rows.join()) { s.map = d.code; const V = verts(s); Object.keys(s.sites).forEach(v => { if (!s.sites[v].o && !V[v].c.some(x => dryland(b.c[x]))) delete s.sites[v]; }); return s; } if (s.step !== 'S' && a) return s; s.sites = {}; }
+    s.map = d.code || null; s.own = {}; s.gone = {}; return s; },
   /* 替進行中的地圖標上河：格子和旗子都不動，舊戰局才能中途加河 */
   riv(s, d) { const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
   /* 在地圖上插旗：只是標記誰控制哪一格，棋盤才是準的 */
@@ -516,7 +519,7 @@ const H = {
     a.pp -= pay; setInf(a, inf); setTens(s, 5);
     s.play = { a: [d.a], d: [d.d], goals: goals.map(g => ({ g, by: d.a, to: d.d })), inf, side: {}, end: d.end || 0, pa: null, pd: null, sent: 0 };
     /* 3.0：攻方送出時就祕密決定要不要真的打，守方和其他國家在自己的裝置上回答，都答完自動揭曉 */
-    if (v3(s)) { Object.assign(s.play, { pa: d.pa === 'back' ? 'back' : 'war', r: s.round, paid: pay, cost: inf }); s.play.goals.push({ g: 'free', by: d.d, to: d.a }); say(s, 'dip', `${a.name}向${t.name}宣戰，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); return s; }
+    if (v3(s)) { Object.assign(s.play, { id: 'p' + s.log.length, pa: d.pa === 'back' ? 'back' : 'war', r: s.round, paid: pay, cost: inf }); s.play.goals.push({ g: 'free', by: d.d, to: d.a }); say(s, 'dip', `${a.name}向${t.name}宣戰，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); return s; }
     say(s, 'dip', `${a.name}對${t.name}發動外交博弈，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); return s;
   },
   counter(s, d) { const p = s.play; if (!p) return s; p.goals = p.goals.filter(g => g.by !== p.d[0]); if (by(GOALS, d.g)) p.goals.push({ g: d.g, by: p.d[0], to: p.a[0] }); return s; },
@@ -548,7 +551,7 @@ const H = {
   /* 3.0：攻方先祕密選好戰術，守方在自己的裝置上選，選完自動開打。打中立守軍不用等 */
   duel(s, d) {
     const b = d.b; if (!v3(s) || s.duel || !b || !s.N[b.a]) return s; if (!s.N[b.d]) return H.battle(s, d); if (!enemies(s, b.a, b.d)) return s;
-    s.duel = { b, ta: d.ta, ra: d.ra, rd: d.rd, r: s.round }; say(s, 'dip', `${nm(s, b.a)}進攻${where(s, b.at) || nm(s, b.d)}，等${nm(s, b.d)}選戰術。`, b.a); return s;
+    s.duel = { id: 'd' + s.log.length, b, ta: d.ta, ra: d.ra, rd: d.rd, r: s.round }; say(s, 'dip', `${nm(s, b.a)}進攻${where(s, b.at) || nm(s, b.d)}，等${nm(s, b.d)}選戰術。`, b.a); return s;
   },
   defend(s, d) { const q = s.duel; if (!q || !TAC_D[d.td]) return s; s.duel = null; return H.battle(s, { b: q.b, ta: q.ta, td: d.td, ra: q.ra, rd: q.rd }); },
   unduel(s) { if (s.duel) s.duel = null; return s; },

@@ -11,7 +11,10 @@ const LS = {
 };
 const uid = () => Math.random().toString(36).slice(2, 8);
 const dev = uid();
+/* dev 每次開頁面都換，用來替動作編號；id 是這台裝置固定的代號，用來認「這一國歸誰管」 */
+const id = LS.get('dev') || uid() + uid(); LS.set('dev', id);
 const St = {
+  id,
   gid: null, room: null, net: null, acts: new Map(), own: [], state: null, games: {}, db: null, can: null, link: 'try', cloud: new Set(), seq: 0,
   subs: [], busy: false, dirty: false, fn: () => {}, seen: false,
 };
@@ -24,6 +27,8 @@ function keep() {
   LS.set('games', Object.values(St.games).filter(g => LS.get('g.' + g.id) || g.id === St.gid).sort((a, b) => b.at - a.at).slice(0, 8));
   LS.set('g.' + St.gid, { acts: [...St.acts.values()], own: St.own.slice(St.saved || 0), room: St.room || undefined }); LS.set('last', St.gid);
 }
+/* 這台裝置管哪幾國。3.0 以前的戰局誰都能按 */
+const mine = () => { const s = St.state; return !s || readonly() ? [] : s.cfg.v3 ? s.order.filter(i => s.who[i] === id) : s.order.slice(); };
 /* 唯讀：這局在雲端，而這個人沒有寫入權 */
 const readonly = () => !!St.gid && St.can === false && St.cloud.has(St.gid);
 
@@ -38,14 +43,14 @@ function open(gid) {
 }
 function create(d) {
   const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; St.acts = new Map(); St.own = []; St.saved = 0; St.seen = true; St.seq = 0; St.wait = 0; tag();
-  push('new', Object.assign({ id: gid }, d)); listen(); return gid;
+  push('new', Object.assign({ id: gid, v3: 1, w: id }, d)); listen(); return gid;
 }
 /* ---------- 房間 ---------- */
 /* 網址後面掛房號，重新整理會回到同一間，直接把網址傳出去也行 */
 const tag = () => { try { const h = St.room ? '#' + St.room : ''; if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* 有些環境不給改網址 */ } };
 function dial() {
   leave(); if (!St.room || !S.Net || !S.Net.can()) return; const code = St.room;
-  St.net = new S.Net.Room(code, dev, { all: () => [...St.acts.values()], me: () => LS.get('me') || '', status: () => { if (St.room === code) emit('link'); }, acts: l => { if (St.room === code) merge(l); } });
+  St.net = new S.Net.Room(code, dev, { all: () => [...St.acts.values()], me: () => mine().map(i => i[0]).join(''), status: () => { if (St.room === code) emit('link'); }, acts: l => { if (St.room === code) merge(l); } });
 }
 function merge(l) {
   let add = 0; l.forEach(a => { if (!St.acts.has(a.id)) { St.acts.set(a.id, a); add++; } }); if (!add) return; const was = St.state; refold();
@@ -67,10 +72,18 @@ function join(code) {
 function unshare() { leave(); St.room = null; keep(); tag(); emit('link'); }
 function push(t, d) {
   if (!St.gid || readonly()) return null;
-  const l = lamport(), a = { id: String(l).padStart(5, '0') + dev + (St.seq++).toString(36), l, t, d: d || {} };
+  const l = lamport(), a = { id: String(l).padStart(5, '0') + dev + (St.seq++).toString(36), l, t, d: d || {}, w: id };
   St.acts.set(a.id, a); St.own.push(a); refold(); keep(); if (St.net) St.net.push([a]); later(); emit(t); return a;
 }
-function undo() { const l = S.live([...St.acts.values()]).filter(a => a.t !== 'new'); if (!l.length) return null; const a = l[l.length - 1]; push('undo', { x: a.id }); return a; }
+/* 復原：只退自己裝置按的。別人已經接著做了、或已經揭曉的，不能退。回傳退掉的動作，不能退就回傳一句話 */
+function undo() {
+  const s = St.state, l = S.live([...St.acts.values()]).filter(a => a.t !== 'new'); if (!l.length) return '沒有可以退回的動作。';
+  if (!s || !s.cfg.v3) { const a = l[l.length - 1]; push('undo', { x: a.id }); return a; }
+  const own = l.filter(a => a.w === id && a.t !== 'who' && a.t !== 'v3'), a = own[own.length - 1]; if (!a) return '你還沒有做什麼可以退回。';
+  const after = l.slice(l.indexOf(a) + 1).some(x => x.w !== id), solo = mine().length === S.present(s).length;
+  if (after && ['next', 'ok', 'duel', 'play', 'give', 'pay'].includes(a.t)) return '別人已經接著做了，不能退回。'; if (!solo && ['defend', 'pick', 'side', 'ans'].includes(a.t)) return '已經回答了，不能反悔。';
+  push('undo', { x: a.id }); return a;
+}
 
 /* ---------- 雲端 ---------- */
 let retry = 0, timer = 0;
@@ -135,8 +148,8 @@ addEventListener('hashchange', () => { const h = S.Net ? S.Net.good(location.has
 const dump = () => St.gid ? 'SIL1:' + btoa(unescape(encodeURIComponent(JSON.stringify([...St.acts.values()])))) : '';
 function load(txt) {
   try { const a = JSON.parse(decodeURIComponent(escape(atob(String(txt).trim().replace(/^SIL1:/, ''))))); if (!Array.isArray(a) || !a.some(x => x.t === 'new') || !S.fold(a)) return false;
-    const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; tag(); St.acts = new Map(a.map(x => [x.id, x])); St.own = a.slice(); St.saved = 0; St.seen = true; renum(); refold(); keep(); listen(); flush(); emit('open'); return true;
+    const gid = 'g' + Date.now().toString(36) + dev; St.subs.forEach(f => f()); St.subs = []; leave(); St.gid = gid; St.room = null; tag(); St.acts = new Map(a.map(x => [x.id, x])); St.own = a.slice(); St.saved = 0; St.seen = true; renum(); refold(); if (St.state.cfg.v3 && !St.state.over && !mine().length) push('who', { set: Object.fromEntries(St.state.order.map(i => [i, id])) }); keep(); listen(); flush(); emit('open'); return true;
   } catch (e) { return false; }
 }
-S.Store = Object.assign(St, { open, create, share, unshare, join, push, undo, start, remove, readonly, dump, load, LS, dev });
+S.Store = Object.assign(St, { open, create, share, unshare, join, push, undo, start, remove, readonly, mine, dump, load, LS, dev });
 })(window);
