@@ -525,6 +525,7 @@ const H = {
   counter(s, d) { const p = s.play; if (!p) return s; p.goals = p.goals.filter(g => g.by !== p.d[0]); if (by(GOALS, d.g)) p.goals.push({ g: d.g, by: p.d[0], to: p.a[0] }); return s; },
   side(s, d) {
     const p = s.play; if (!p || p.a[0] === d.n || p.d[0] === d.n || !s.N[d.n]) return s;
+    if (v3(s) && d.v !== 'd') { const x = s.pacts.find(q => q.k === 'ally' && [q.a, q.b].includes(d.n) && [q.a, q.b].includes(p.d[0])); if (x) H.unpact(s, { p: x.id, by: d.n }); }
     p.a = p.a.filter(x => x !== d.n); p.d = p.d.filter(x => x !== d.n); p.side[d.n] = d.v;
     if (d.v === 'a') p.a.push(d.n); if (d.v === 'd') p.d.push(d.n); return v3(s) ? settle(s) : s;
   },

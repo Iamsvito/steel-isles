@@ -7,7 +7,7 @@ const { NATS, AGES, LENS, TRAITS, TRACKS, TERRAIN, TAC_A, TAC_D, TAC, RESULTS, C
 /* ---------- 頁首：年份，和每一國有多少錢 ---------- */
 const yearMark = y => { const a = String(y); return `<div class="yr num" aria-label="${y} 年"><small>${a.slice(0, 2)}</small>${a.slice(2)}</div>`; };
 function head(s) {
-  const M = mine(), now = s.step === 'C' ? S.seat(s) : null, V = s.cfg.v3, n = St.net && St.net.on() ? St.net.peers.size + 1 : 0, link = St.room ? n ? `${n} 台連線` : '連線中…' : rooms() ? '' : { wait: '連線中斷' }[St.link] || '';
+  const V = s.cfg.v3, M = V ? mine() : [], now = s.step === 'C' ? S.seat(s) : null, n = St.net && St.net.on() ? St.net.peers.size + 1 : 0, link = St.room ? n ? `${n} 台連線` : '連線中…' : rooms() ? '' : { wait: '連線中斷' }[St.link] || '';
   return `<div class="bar">${yearMark(s.year)}<div class="ttl"><b>第 ${s.round} 回合</b><span>共 ${s.last} 回合，${AGES[s.age].n}</span></div><div class="tools">${link ? btn('sheet', rooms() ? 'room' : 'menu', link, 'tl ln') : ''}${btn('page', 'rules', '規則', 'tl')}${btn('sheet', 'menu', '選單', 'tl')}</div></div>
   <div class="nts" style="--n:${s.order.length}">${map(s.order, i => { const x = s.N[i]; return `<button class="nt${i === now ? ' on' : ''}${M.length && M.length < s.order.length && M.includes(i) ? ' you' : ''}" data-a="nation" data-v="${i}" style="--c:${S.NC[i]}" aria-label="${nm(s, i)}${V ? `，錢 ${x.gold} 英鎊` : ''}，${S.vp(s, x).v} 分"><span class="nn"><i class="flag${'white orange'.includes(i) ? ' dk' : ''}" style="--c:${S.NC[i]}"></i>${nm(s, i)}</span>${V ? `<b class="num">£${x.gold}</b>` : ''}<small>${S.vp(s, x, s.over).v} 分</small></button>`; })}</div>${lock() ? '<p class="link">你目前只能看。要一起玩，請開局的人在分享選單用 email 把你加成編輯者。</p>' : ''}`;
 }
@@ -46,14 +46,14 @@ const setBar = () => { const u = U.setup, bad = u.i === 1 && !u.nats.slice(0, u.
 
 /* ---------- 規則書 ---------- */
 function rules() {
-  const sp = { '@parts': () => `<div class="parts">${map(S.PARTS, p => `<div><span>${p[0]}<small>${p[1]}</small></span><b>${p[2]}</b><p>${p[3]}</p></div>`)}</div><p class="hint">發展卡、進步卡、事件骰、寶藏標記和「海霸」用不到，可以留在盒子裡。</p>`,
+  const sp = { '@parts': () => `<div class="parts">${map(S.PARTS, p => `<div><span>${p[0]}<small>${p[1]}</small></span><b>${p[2]}</b><p>${p[3]}</p></div>`)}</div><p class="hint">錢由網站記，錢幣不用拿。發展卡、進步卡、事件骰、寶藏標記和「海霸」也用不到，可以留在盒子裡。</p>`,
     '@costs': () => `<p>跟卡坦和騎士擴充一樣的，就照原本的付。各國的折扣看「國家」頁。</p>${map([0, 1, 2], a => `<h3>${AGES[a].n}起</h3><div class="costs">${map(COSTS.filter(c => c.age === a), c => `<div><span>${c.n}${c.riv ? '<small>地圖上有河才用得到</small>' : ''}</span>${cost(c.c)}</div>`)}</div>`)}<h3>國力升級</h3><p>升到第 n 級付 n 張：工商付布，軍政付鋼，科技付紙。蒸汽時代最高 2 級，帝國時代 4 級，鋼鐵時代 5 級。</p><div class="scroll"><table class="brd l"><thead><tr><th class="name">級</th>${map(TRACKS, t => `<th>${t.n}</th>`)}</tr></thead><tbody>${map([1, 2, 3, 4, 5], i => `<tr><td class="name num">${i}</td>${map(TRACKS, t => `<td>${t.d[i]}</td>`)}</tr>`)}</tbody></table></div>`,
-    '@fight': () => `<ol><li>攻方指定一格，從相鄰格派部隊進攻。每支付 1 小麥。</li><li>戰場擠得下多少部隊看地形，見下表。多一個進攻方向就多擠 1 支。超過的當預備隊，不算戰力。</li><li>雙方在手心藏 1、2、3 段路，代表第 1、2、3 種戰術，一起打開。</li><li>各擲 2 顆骰，加上戰力和加成，攻方減守方，查結果。</li><li>打中立守軍時，它的戰術用骰子決定：1、2 是死守，3、4 是彈性防禦，5、6 是反擊。</li></ol>
+    '@fight': () => `<ol><li>輪到你時按「打仗」，或直接點地圖上的格子，選要打的地方。部隊要從相鄰格進攻，每支付 1 小麥。</li><li>戰場擠得下多少部隊看地形，見下表。多一個進攻方向就多擠 1 支。超過的當預備隊，不算戰力。</li><li>攻方先偷偷選一招，守方再選一招來擋。打中立守軍時，網站幫它選。</li><li>網站幫兩邊各擲 2 顆骰，加上戰力和加成，攻方減守方，查結果。想自己擲，選招的時候打開「用真的骰子」。</li></ol>
       <h3>地形</h3><table class="brd l"><thead><tr><th>地形</th><th>包含</th><th>上場</th><th>守方</th></tr></thead><tbody>${map(TERRAIN.slice(0, 3), t => `<tr><td>${t.n}</td><td>${t.s}</td><td class="num">${t.w} 支</td><td class="num">+${t.d}</td></tr>`)}</tbody></table>
       <h3>加成</h3><p>攻方：砲兵群 +2，補給不足 −2，兩棲登陸 −2，渡河 −1。守方：旁邊有要塞 +2，戰壕 +1。雙方：軍政 2 級 +1、4 級 +2，空軍較多的一方加差額（最多 3），穩定 3 以下 −1，被包圍戰力減半。</p>
       <h3>戰術</h3><table class="brd l"><thead><tr><th>攻方加減</th>${map(TAC_D, t => `<th>${t.id + 1}. ${t.n}</th>`)}</tr></thead><tbody>${map(TAC_A, t => `<tr><td>${t.id + 1}. ${t.n}${t.need ? `<small>${t.need}</small>` : ''}</td>${map(TAC[t.id], v => `<td class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${sg(v)}</td>`)}</tr>`)}</tbody></table>
       <h3>結果</h3><table class="brd l"><thead><tr><th>差值</th><th>結果</th></tr></thead><tbody>${map([['7 以上', 0], ['4 到 6', 1], ['1 到 3', 2], ['0 到 −3', 3], ['−4 以下', 4]], ([d, i]) => `<tr><td class="num">${d}</td><td><b>${RESULTS[i].n}</b><small>${RESULTS[i].t}</small></td></tr>`)}</tbody></table>
-      <p>損失 1 級就把一支部隊換成低一級的圓片，新兵師直接移除。移除 1 支裝甲師抵 2 級。</p><p><b>撤退</b>到相鄰、沒有敵人、還有空位的格子。沒有地方可退就全滅，在戰報按「守方沒地方退」。所以先包圍、再進攻，比正面硬打划算得多。</p>` };
+      <p>損失 1 級就把一支部隊換成低一級的圓片，新兵師直接移除。移除 1 支裝甲師抵 2 級。</p><p><b>撤退</b>到相鄰、沒有敵人、還有空位的格子。沒有地方可退就全滅，在結果的「怎麼算的」裡面按一下。所以先包圍、再進攻，比正面硬打划算得多。</p>` };
   const R = S.RULES.map(r => r.id === 'room' && !rooms() ? { id: r.id, n: r.n, h: `<p>每台裝置只能按自己的國家。只有一台的話就輪流用，網站會說輪到誰。朋友要在這個頁面上用自己的手機玩，請用 email 把他加成編輯者。${SITE ? `沒有帳號的朋友，改用<a href="${SITE}" target="_blank" rel="noopener">公開網站</a>開房間，掃 QR 碼就能加入。` : ''}</p>` } : r);
   return `<div class="in rules"><div class="rbar"><nav class="toc scroll" aria-label="章節">${map(R, r => `<a href="#r-${r.id}" data-a="toc" data-v="${r.id}">${r.n}</a>`)}</nav>${btn('page', '', '關閉', 'tl')}</div><h1>規則</h1>${map(R, r => `<section id="r-${r.id}"><h2>${r.n}</h2>${r.h[0] === '@' ? sp[r.h]() : r.h.replace('{site}', rooms() ? '' : SITE)}</section>`)}</div>`;
 }
@@ -112,7 +112,7 @@ function put(id, html) {
 }
 let asking = '';
 function paint() {
-  const s = St.state, b = document.body, page = U.page, game = s && !page;
+  const s = St.state, b = document.body, page = U.page, game = s && !page, old = s && !s.cfg.v3 && !s.over;
   if (!s && !heroMap) heroMap = S.mapSVG(S.gen('r-ea', 4, 5), { pad: 0, nats: NATS.map(n => n.id) });
   b.className = (game ? 'game' : 'front') + (page === 'rules' ? ' ruling' : '') + (s && s.ww && !s.over ? ' ww' : '') + (wide.matches ? ' wide' : '');
   let bar = '';
@@ -123,14 +123,14 @@ function paint() {
   else {
     /* 有人在等這台裝置回答：跳回那一張卡 */
     const q = K.asked(s), id = q ? q.id + q.n : ''; if (id !== asking) { asking = id; if (id) { U.tab = 'map'; U.sheet = null; K.undress(); } }
-    const c = K.now = s.cfg.v3 || s.over ? K.card(s) : { h: '這局是舊版開的', b: '' }, P = K.PAGE[U.tab], stage = K.stage(s, c), card = K.cardHTML(s, c), urgent = ['war', 'pass', 'win', 'fail'].includes(c.k) && !c.dots;
+    const c = K.now = old ? { k: 'old', h: '這局是舊版開的', b: '<p>換成新版，就能繼續玩。原來的進度都會留著。</p>' } : K.card(s), P = old ? null : K.PAGE[U.tab], stage = K.stage(s, c), card = K.cardHTML(s, c), urgent = ['war', 'pass', 'win', 'fail'].includes(c.k) && !c.dots;
     put('top', head(s));
-    if (wide.matches) { put('left', card); put('right', P ? P(s) : stage || K.PAGE.world(s)); } else { put('left', P ? P(s) : urgent ? card + stage : stage + card); put('right', ''); }
-    if (!P || wide.matches) bar = K.goBar(s, c);
+    if (wide.matches) { put('left', card); put('right', P ? P(s) : stage || (old ? '' : K.PAGE.world(s))); } else { put('left', P ? P(s) : urgent ? card + stage : stage + card); put('right', ''); }
+    if (old) bar = btn('home', null, '回首頁', 'tx') + btn('sheet', 'up3', '用新版繼續玩', 'go'); else if (!P || wide.matches) bar = K.goBar(s, c);
   }
-  put('go', bar); put('nav', game ? nav(s) : '');
+  put('go', bar); put('nav', game && !old ? nav(s) : '');
   const d = $('#sheet'), h = sheet(s); if (h) { put('sheet', h); if (!d.open) d.showModal(); } else if (d.open) d.close();
-  mount(); const mine1 = game && !s.over && (K.asked(s) || K.turn(s)) && !K.alone(s); document.title = mine1 ? '輪到你了 - 鋼鐵列島' : '鋼鐵列島';
+  mount(); const mine1 = game && !s.over && !old && (K.asked(s) || K.turn(s)) && !K.alone(s); document.title = mine1 ? '輪到你了 - 鋼鐵列島' : '鋼鐵列島';
 }
 K.paint = paint;
 /* 手機上把地圖或卡片捲進畫面 */
