@@ -9,7 +9,7 @@ const rnd = () => { const a = new Uint32Array(1); try { crypto.getRandomValues(a
 const sg = v => v > 0 ? '+' + v : String(v).replace('-', '−'), map = (l, f) => l.map(f).join('');
 
 /* ---------- 這台裝置自己的畫面狀態 ---------- */
-const newBt = () => ({ a: null, d: null, ter: 'plain', dir: 1, A: {}, D: {}, ta: 0, hand: false, ha: 7, hd: 7, at: null, p: 1 });
+const newBt = () => ({ a: null, d: null, ter: 'plain', dir: 1, A: {}, D: {}, ta: 0, hand: false, ha: 7, hd: 7, at: null, p: 0 });
 const U = { tab: 'map', page: null, nat: null, cart: {}, sheet: null, setup: null, bt: newBt(), ws: null, sel: null, mode: null, brush: 'f', hand: null, x: 0, view: 'tile', zoom: 1, pk: null, ack: {}, seen: {} };
 /* 看過的說明記在這台裝置上，重新整理不會從頭再來 */
 const ackKey = k => St.gid + '|' + k, acked = k => !!U.ack[ackKey(k)], ack = k => { U.ack[ackKey(k)] = 1; const l = Object.keys(U.ack); if (l.length > 120) l.slice(0, 60).forEach(x => { delete U.ack[x]; }); St.LS.set('ack', U.ack); };
@@ -32,7 +32,9 @@ const lock = () => St.readonly();
 const names = (s, l) => l.map(i => esc(S.nm(s, i))).join('、');
 
 /* ---------- 說話、重畫、送出動作 ---------- */
-let tt; const toast = t => { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(tt); tt = setTimeout(() => { e.className = ''; }, 3200); };
+/* 小訊息要蓋在面板上面，所以用 popover；舊瀏覽器沒有就照普通的元素畫 */
+let tt; const pop = (e, on) => { if (!e.showPopover) return; if (e.popover !== 'manual') e.popover = 'manual'; try { e.hidePopover(); } catch (x) { /* 本來就關著 */ } if (on) e.showPopover(); };
+const toast = t => { const e = $('#toast'); e.textContent = t; pop(e, 1); e.className = 'on'; clearTimeout(tt); tt = setTimeout(() => { e.className = ''; tt = setTimeout(() => pop(e), 260); }, 3200); };
 const A = {}, kit = { paint: () => {} };
 const act = (t, d) => { if (lock()) { toast('你目前只能看。請開局的人在分享選單用 email 把你加成編輯者。'); return null; } return St.push(t, d); };
 const topNow = side => { if (wide.matches && St.state) { if (side !== 'left') $('#right').scrollTop = 0; if (side !== 'right') $('#left').scrollTop = 0; } else scrollTo(0, 0); };

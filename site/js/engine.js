@@ -505,9 +505,9 @@ const H = {
   riv(s, d) { const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
   /* 在地圖上插旗：只是標記誰控制哪一格，棋盤才是準的 */
   flag(s, d) { if (!where(s, d.c)) return s;
-    /* 3.0：只插自己的旗。走進敵人的地，戰爭結束要還；收旗只收得掉自己的 */
+    /* 3.0：只插自己的旗，和平時不能插到別國的地上。走進敵人的地，戰爭結束要還；收旗只收得掉自己的 */
     if (v3(s)) { if (!s.N[d.n] || !dryland(mapOf(s).c[d.c])) return s; if (d.off) { if (s.own[d.c] === d.n) { const w = s.wars.find(x => d.c in x.was); if (w && w.was[d.c]) s.own[d.c] = w.was[d.c]; else delete s.own[d.c]; if (w) delete w.was[d.c]; } return s; }
-      const h = holder(s, d.c); seize(s, h && h !== d.n ? enemies(s, d.n, h) : null, d.c, d.n); return s; } s.wars.forEach(w => { delete w.was[d.c]; }); if (d.n === '-' || s.N[d.n]) s.own[d.c] = d.n; else delete s.own[d.c]; return s; },
+      const h = holder(s, d.c), w = h && h !== d.n ? enemies(s, d.n, h) : null; if (guardAt(s, d.c) || h && h !== d.n && !w) return s; seize(s, w, d.c, d.n); return s; } s.wars.forEach(w => { delete w.was[d.c]; }); if (d.n === '-' || s.N[d.n]) s.own[d.c] = d.n; else delete s.own[d.c]; return s; },
   name(s, d) { const n = s.N[d.n]; if (n && d.name) n.name = String(d.name).slice(0, 12); return s; },
   due(s) { s.due = []; return s; },
 

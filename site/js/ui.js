@@ -74,7 +74,7 @@ function whoSheet(s, k) {
   const M = mine(), host = k.host, cloud = !St.room;
   return `${M.length ? closeX : ''}<h2>你要玩哪一國？</h2><p>${host ? '其他國家留給朋友選。' : '選好以後，這台裝置只能按自己的國家。'}</p><div class="tbl">${map(s.order, i => { const h = s.who[i], own = h === St.id, extra = h && !own && s.order.filter(j => s.who[j] === h).length > 1, on = online(i);
     const b = own ? host ? btn('claim', i, '我玩這一國', 'go sm') : M.length > 1 ? btn('free1', i, '放掉', 'bt sm') : '<b>你</b>' : !h || extra ? btn('claim', i, M.length && !host ? '也玩這一國' : '我玩這一國', 'go sm') : on ? '<small>有人在玩</small>' : btn('claim', i, '接手', 'bt sm'); return `<div class="rw"><div>${who(s, i)}<small>${own ? '這台裝置' : extra ? '可以選' : K.device(s, i)}</small></div>${b}</div>`; })}</div>
-  ${M.length === s.order.length ? '' : btn('claimall', null, `全部由這台輪流玩${St.room ? '' : ''}`, 'tx')}${!M.length || host ? btn('watch', null, '這台只看，不玩', 'tx') : ''}${cloud && !M.length ? '<p class="hint">這局是在別台裝置開的。</p>' : ''}`;
+  ${M.length === s.order.length ? '' : btn('claimall', null, '全部由這台輪流玩', 'tx')}${!M.length || host ? btn('watch', null, '這台只看，不玩', 'tx') : ''}${cloud && !M.length ? '<p class="hint">這局是在別台裝置開的。</p>' : ''}`;
 }
 function waiting() {
   const t = Date.now() - St.wait, on = St.net && St.net.on(); return `<div class="in wait"><h1>房間 ${esc(St.room)}</h1><p class="lead">${on ? '連上了，正在拿這一局的資料……' : '正在連線……'}</p>${t > 12000 ? `<p class="warn">${on ? '還沒收到資料。確認房號沒打錯，並請朋友把那一局打開。這一頁開著就會繼續等。' : '連不上訊息伺服器。學校或公司的網路可能擋住了，換成手機網路試試。'}</p>` : ''}${btn('home', null, '回首頁', 'bt')}</div>`;
