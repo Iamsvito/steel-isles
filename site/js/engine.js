@@ -657,7 +657,10 @@ const H = {
     s.give.splice(i, 1); s.N[g.from][g.k]--; s.N[g.by][g.k]++; c.n = g.by; delete c.cap; say(s, 'war', `${nm(s, g.from)}把${spot(s, d.v)}的${g.k === 'city' ? '城市' : '村莊'}割讓給${nm(s, g.by)}。`, g.by); return s;
   },
 
-  bloc(s, d) { const w = s.wars.find(x => x.id === 'ww'); if (!w || !s.N[d.n]) return s; w.a = w.a.filter(x => x !== d.n); w.d = w.d.filter(x => x !== d.n); w[d.v].push(d.n); w.ws[d.n] = w.ws[d.n] || 5 + Math.floor(s.N[d.n].stab / 2); return s; },
+  bloc(s, d) { const w = s.wars.find(x => x.id === 'ww'); if (!w || !s.N[d.n]) return s;
+    /* 3.0：一邊至少要留一國，不然就沒有對手了 */
+    if (v3(s)) { const k = sideOf(w, d.n); if (k === d.v || k && w[k].length < 2) return s; }
+    w.a = w.a.filter(x => x !== d.n); w.d = w.d.filter(x => x !== d.n); w[d.v].push(d.n); w.ws[d.n] = w.ws[d.n] || 5 + Math.floor(s.N[d.n].stab / 2); return s; },
 };
 
 /* 大家都好了就往下一步 */
