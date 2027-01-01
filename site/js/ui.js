@@ -123,9 +123,9 @@ function paint() {
   else {
     /* 有人在等這台裝置回答：跳回那一張卡 */
     const q = K.asked(s), id = q ? q.id + q.n : ''; if (id !== asking) { asking = id; if (id) { U.tab = 'map'; U.sheet = null; K.undress(); } }
-    const c = K.now = old ? { k: 'old', h: '這局是舊版開的', b: '<p>換成新版，就能繼續玩。原來的進度都會留著。</p>' } : K.card(s), P = old ? null : K.PAGE[U.tab], stage = K.stage(s, c), card = K.cardHTML(s, c), urgent = ['war', 'pass', 'win', 'fail'].includes(c.k) && !c.dots;
+    const c = K.now = old ? { k: 'old', h: '這局是舊版開的', b: '<p>換成新版，就能繼續玩。原來的進度都會留著。</p>' } : K.card(s), P = old ? null : K.PAGE[U.tab], stage = K.stage(s, c), card = K.cardHTML(s, c), onMap = c.dots || c.mark || ['sel', 'mode', 'old'].includes(c.k) || s.step === 'C' && !['war', 'pass', 'win', 'fail'].includes(c.k); /* 手機上，要點地圖的時候地圖在上面，其他時候先看卡片 */
     put('top', head(s));
-    if (wide.matches) { put('left', card); put('right', P ? P(s) : stage || (old ? '' : K.PAGE.world(s))); } else { put('left', P ? P(s) : urgent ? card + stage : stage + card); put('right', ''); }
+    if (wide.matches) { put('left', card); put('right', P ? P(s) : stage || (old ? '' : K.PAGE.world(s))); } else { put('left', P ? P(s) : onMap ? stage + card : card + stage); put('right', ''); }
     if (old) bar = btn('home', null, '回首頁', 'tx') + btn('sheet', 'up3', '用新版繼續玩', 'go'); else if (!P || wide.matches) bar = K.goBar(s, c);
   }
   put('go', bar); put('nav', game && !old ? nav(s) : '');
@@ -134,7 +134,10 @@ function paint() {
 }
 K.paint = paint;
 /* 手機上把地圖或卡片捲進畫面 */
-K.show = m => { if (wide.matches) return; const e = $(m ? '.stage' : '.task'); if (!e) return; const r = e.getBoundingClientRect(), t = $('#top').getBoundingClientRect().height, low = innerHeight - $('#dock').getBoundingClientRect().height; if (m || r.top > low - 90) scrollBy({ top: m ? r.top - t : r.top - low + Math.min(r.height, 230), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+K.show = m => {
+  if (wide.matches) return; const e = $(m ? '.stage' : '.task'); if (!e) return; const r = e.getBoundingClientRect(), t = $('#top').getBoundingClientRect().height, low = innerHeight - $('#dock').getBoundingClientRect().height;
+  /* 看得到第一顆按鈕就好，不要把地圖整個捲走 */
+  const b = $('.task .bigb, .task .ac'), y = m ? r.top - t : Math.min(r.top - t, (b ? b.getBoundingClientRect().bottom + 12 : r.top + Math.min(r.height, 150)) - low); if (m || y > 0) scrollBy({ top: y, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('已複製。'); } catch (e) { U.sheet = { k: 'code', t }; paint(); } }
 
 /* ---------- 動作 ---------- */
