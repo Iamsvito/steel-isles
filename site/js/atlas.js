@@ -52,31 +52,42 @@ function draw(cv, g, o) {
   const m = o.map, th = o.thumb; if (!th) { c.beginPath(); c.rect(0, 0, cw, ch); L.forEach((_, i) => { if (!(m && m.c[i].t === 'x')) hex(c, X(i), Y(i), r); }); c.fillStyle = 'rgba(9,34,48,.52)'; c.fill('evenodd'); }
   const t = i => m ? m.c[i].t : o.live ? o.live[i] : null;
   /* 換過手的格子：底色加深，再插一面旗，和板塊圖一樣 */
-  const lost = i => o.own && o.own[i] && m && (o.nats || [])[/^[0-3]$/.test(m.c[i].h || '') ? +m.c[i].h : -1] !== o.own[i];
+  const lost = i => !(o.men && o.men[i]) && o.own && o.own[i] && m && (o.nats || [])[/^[0-3]$/.test(m.c[i].h || '') ? +m.c[i].h : -1] !== o.own[i];
   L.forEach((_, i) => { const z = t(i); if (z === 'x') return; const own = o.own && o.own[i]; if (own) { c.beginPath(); hex(c, X(i), Y(i), r * .96); c.globalAlpha = lost(i) ? .66 : .42; c.fillStyle = S.NC[own]; c.fill(); c.globalAlpha = 1; } else if (o.live && z && z !== 's') { c.beginPath(); hex(c, X(i), Y(i), r * .96); c.globalAlpha = .55; c.fillStyle = S.FILL[TILES[z].k]; c.fill(); c.globalAlpha = 1; } if (th) return; c.beginPath(); hex(c, X(i), Y(i), r); c.lineWidth = z && z !== 's' ? 1.5 : .7; c.strokeStyle = z && z !== 's' ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.34)'; c.stroke(); });
   if (m) L.forEach((_, i) => { const h = m.c[i].h; if (h == null) return; c.beginPath(); hex(c, X(i), Y(i), r * (th ? .98 : .9)); if (th) { c.globalAlpha = .62; c.fillStyle = S.NC[(o.nats || [])[+h]] || '#fff'; c.fill(); c.globalAlpha = 1; return; } c.lineWidth = h === 'n' ? 1.6 : 3; c.setLineDash(h === 'n' ? [5, 4] : []); c.strokeStyle = h === 'n' ? '#4d433e' : S.NC[(o.nats || [])[+h]] || '#fff'; c.stroke(); c.setLineDash([]); });
   if (m && m.rv && !th) bold(c, g, m, L, X, Y, r, k);
   /* 中立守軍 */
   if (m && k > 24) L.forEach((_, i) => { const g = o.mob && o.mob[i] ? o.mob[i].g : o.gone && o.gone[i] ? 0 : m.c[i].g; if (!g) return; for (let j = 0; j < g; j++) { const x = X(i) + (j - (g - 1) / 2) * k * .15, y = Y(i) + r * .56, z = k * .011; c.beginPath(); c.arc(x, y - 6 * z, 3.6 * z, 0, 7); c.moveTo(x - 5 * z, y + 6 * z); c.lineTo(x - 2 * z, y - 4 * z); c.lineTo(x + 2 * z, y - 4 * z); c.lineTo(x + 5 * z, y + 6 * z); c.closePath(); c.fillStyle = '#6d4218'; c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke(); c.fill(); } });
   if (m && !th) L.forEach((_, i) => { if (!lost(i)) return; const z = k / 100, x = X(i) - 30 * z, y = Y(i) + 17 * z; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 24 * z, y); c.lineTo(x + 18 * z, y + 7 * z); c.lineTo(x + 24 * z, y + 14 * z); c.lineTo(x, y + 14 * z); c.closePath(); c.fillStyle = S.NC[o.own[i]]; c.fill(); c.lineWidth = 1.4; c.strokeStyle = '#13222b'; c.stroke(); });
+  const Q = m && !th && root.Path2D ? S.pieces(o, L) : null; if (Q) Q.low.forEach(p => stamp(c, p, X, Y, k, L));   // 路畫在地名下面
   if (o.sel != null) { c.beginPath(); hex(c, X(o.sel), Y(o.sel), r * .96); c.lineWidth = 4; c.strokeStyle = '#ff9ad3'; c.stroke(); }
   if (m && m.nm) { const f = Math.max(9, Math.min(17, k * .215)); c.textAlign = 'center'; c.textBaseline = 'middle'; seaLabel(m, L).forEach(([n, i, z]) => { if (z < 2 && k < 44) return; c.font = `italic 600 ${f * .95}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; c.strokeStyle = 'rgba(14,54,74,.55)'; halo(c, n, X(i), Y(i), '#cfe8f1', 2.5); });
     L.forEach((_, i) => { if ('sx'.includes(m.c[i].t) || !m.nm[i] || o.few && i !== o.sel) return; let z = f; c.font = `700 ${z}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; const w = c.measureText(m.nm[i]).width; if (w > k * .98) { z = z * k * .98 / w; c.font = `700 ${z}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; } c.strokeStyle = 'rgba(255,255,255,.88)'; halo(c, m.nm[i], X(i), Y(i), '#13222b', 3.2); }); }
   /* 河名寫在格子下半部，一條寫一次 */
   if (m && m.rv && !th && !o.few && k > 40) { const used = {}, f = Math.max(9, Math.min(13, k * .15)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${f}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; m.rv.forEach(v => { const l = v.p.filter(i => m.c[i].t !== 's' && !used[i] && (!m.c[i].g || o.gone && o.gone[i])), i = l[(l.length - 1) >> 1]; if (i == null) return; used[i] = 1; c.strokeStyle = 'rgba(8,44,66,.9)'; halo(c, v.n, X(i), Y(i) + r * .5, '#b9e8fb', 3); }); }
-  if (m && !th) marks(c, o, X, Y, r, k, L);
+  if (m && !th) { marks(c, o, X, Y, r, k, L); if (Q) Q.top.forEach(p => stamp(c, p, X, Y, k, L)); extras(c, o, X, Y, r, k, L); }
   return cv.view;
 }
-/* 城鎮、圓點、強盜、亮起來的格子，和板塊圖用同樣的圖形 */
+/* 畫一個棋子。位置和形狀跟板塊圖用同一份清單 */
+function stamp(c, p, X, Y, k, L) {
+  const a = (p.z || 1) * k / 86.6; c.save(); c.translate(X(0) + (p.x - L[0].x) * k, Y(0) + (p.y - L[0].y) * k * R3); c.scale(a, a); c.globalAlpha = p.o || 1; c.lineJoin = 'round'; c.lineCap = p.cap || 'round'; c.setLineDash(p.da ? p.da.split(' ').map(Number) : []);
+  const d = new root.Path2D(p.d); c.lineWidth = p.w; c.strokeStyle = p.l; c.stroke(d); if (p.f) { c.fillStyle = p.f; c.fill(d); } if (p.t) { c.font = `700 ${p.s}px ${/^\d+$/.test(p.t) ? '"Barlow Condensed","Arial Narrow",' : '"PingFang TC","Noto Sans TC",'}sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = p.c; c.fillText(p.t, 0, p.b); } c.restore();
+}
+/* 城鎮、強盜、亮起來的格子，和板塊圖用同樣的圖形 */
 function marks(c, o, X, Y, r, k, L) {
   const P2 = root.Path2D; if (!P2) return; const z = k / 86.6, dark = '#13222b', at = q => [X(0) + (q.x - L[0].x) * k, Y(0) + (q.y - L[0].y) * k * R3], put = (d, x, y, s, fill, line, w) => { c.save(); c.translate(x, y); c.scale(s, s); const p = new P2(d); c.lineJoin = c.lineCap = 'round'; if (line) { c.lineWidth = w; c.strokeStyle = line; c.stroke(p); } if (fill) { c.fillStyle = fill; c.fill(p); } c.restore(); };
   const ringOf = (set, col, w, dash) => Object.keys(set || {}).forEach(i => { c.beginPath(); hex(c, X(+i), Y(+i), r * .93); c.setLineDash(dash || []); c.lineWidth = w; c.strokeStyle = col; c.stroke(); c.setLineDash([]); });
   ringOf(o.lit, '#fff3b0', 5); ringOf(o.mark, '#ff9ad3', 4, [9, 5]);
   if (o.rob != null) put(S.ROB, X(o.rob) + 25 * z, Y(o.rob) + 12 * z, 1.3 * z, '#1b2a33', '#fff', 4);
   Object.keys(o.stop || {}).forEach(i => { const x = X(+i) - 26 * z, y = Y(+i) + 10 * z; c.beginPath(); c.arc(x, y, 11 * z, 0, 7); c.fillStyle = '#1b2a33'; c.fill(); c.lineWidth = 2 * z; c.strokeStyle = '#fff'; c.stroke(); c.font = `700 ${13 * z}px "PingFang TC","Noto Sans TC",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('停', x, y); });
+  ringOf(o.mv, '#fff3b0', 5);
   (o.sites || []).forEach(q => { const [x, y] = at(q), w = q.n === 'white', s = (o.hs || .62) * z; put(S.HOUSE[q.k], x, y, s, S.NC[q.n], w ? dark : '#fff', w ? 4 : 6); if (q.cap) put(S.STAR, x, y + (q.k === 'city' ? 11 : 6) * s, s, w ? dark : '#fff'); if (q.o) put(S.FLAG, x + (q.k === 'city' ? 18 : 6) * s, y - 6 * s, s, S.NC[q.o], dark, 4); });
+}
+/* 圓圈和可以點的地方，畫在最上面 */
+function extras(c, o, X, Y, r, k, L) {
+  const z = k / 86.6, at = q => [X(0) + (q.x - L[0].x) * k, Y(0) + (q.y - L[0].y) * k * R3];
   if (o.at) { const [x, y] = at(o.at); c.beginPath(); c.arc(x, y, 23 * z, 0, 7); c.lineWidth = 4; c.strokeStyle = '#ff9ad3'; c.stroke(); }
-  (o.dots || []).forEach(q => { const [x, y] = at(q); c.beginPath(); c.arc(x, y, Math.max(6, (o.dr || 10) * z), 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = Math.max(3, 4 * z); c.strokeStyle = '#a31c78'; c.stroke(); });
+  (o.dots || []).forEach(q => { const [x, y] = at(q); if (q.x1 != null) { const [a, b] = at({ x: q.x1 * .8 + q.x2 * .2, y: q.y1 * .8 + q.y2 * .2 }), [d, e] = at({ x: q.x1 * .2 + q.x2 * .8, y: q.y1 * .2 + q.y2 * .8 }); c.lineCap = 'round'; [['#a31c78', 18], ['#fff', 9]].forEach(([s, w]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.strokeStyle = s; c.lineWidth = Math.max(w / 3, w * z); c.stroke(); }); return; } c.beginPath(); c.arc(x, y, Math.max(6, (o.dr || 10) * z), 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = Math.max(3, 4 * z); c.strokeStyle = '#a31c78'; c.stroke(); });
 }
 const hit = (cv, x, y) => { const v = cv.view; if (!v) return -1; let b = -1, d = (v.k * .56) ** 2; v.L.forEach((_, i) => { const e = (v.X(i) - x) ** 2 + (v.Y(i) - y) ** 2; if (e < d) { d = e; b = i; } }); return b; };
 S.atlas = { draw, hit, fit, seaLabel, onload: f => { ask = f; } };

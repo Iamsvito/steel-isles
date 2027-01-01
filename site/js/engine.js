@@ -33,7 +33,7 @@ const riverAt = (s, c) => { const m = c == null ? null : mapOf(s); if (!m || !m.
 /* ---------- 3.0：一方只能控制一方，網站記錢，也記城鎮放在哪裡 ----------
    開局的動作帶 v3 才打開，以前的存檔重播起來完全一樣。
    s.who[國] = 控制它的裝置；s.sites[交叉點] = { n 誰的, k 村莊或城市, cap 首都, o 被誰佔著 } */
-const v3 = s => !!(s && s.cfg.v3), dryland = c => !!c && !!c.t && c.t !== 's' && c.t !== 'x';
+const v3 = s => !!(s && s.cfg.v3), pc = s => !!(s && s.cfg.pc && S.core.B && verts(s)), dryland = c => !!c && !!c.t && c.t !== 's' && c.t !== 'x';
 const verts = s => { if (!s.map || !S.cross) return null; const m = mapOf(s); if (!m) return null; if (verts.k !== s.map) { verts.k = s.map; verts.V = S.cross(m.rows); } return verts.V; };
 const grace = s => s.cfg.grace != null ? s.cfg.grace : LENS[s.cfg.len].grace;
 /* 有人玩的國家。沒人選的國家不等它，輪到也跳過；裝置不在線上、大家先跳過的（out）也一樣 */
@@ -61,8 +61,10 @@ function autoSites(s, id) {
   const V = verts(s), m = mapOf(s), out = []; if (!V) return out; const t = Object.assign({}, s, { sites: Object.assign({}, s.sites) }), left = loose(s, id), seat = s.order.indexOf(id);
   const val = (v, cap) => { const c = V[v].c.map(k => m.c[k]).filter(x => dryland(x) && x.n && !x.g), have = new Set(Object.keys(t.sites).filter(j => t.sites[j].n === id).flatMap(j => V[j].c.map(k => m.c[k].t))), far = cap == null ? 0 : Math.hypot(V[v].x - V[cap].x, (V[v].y - V[cap].y) * .87); return c.reduce((a, x) => a + (S.PIP[x.n] || 0), 0) + new Set(c.map(x => x.t).filter(x => !have.has(x))).size * 1.3 - Math.max(0, far - 1.6) * 1.5; };
   const home = () => { const k = Object.keys(t.sites).find(j => t.sites[j].n === id && t.sites[j].cap); return k == null ? null : +k; };
+  /* 開局有航線的國家，至少要有一座城鎮靠海 */
+  const coast = v => V[v].c.some(k => m.c[k].t === 's'), port = v => TRAITS[s.N[id].trait].ship && coast(v) && !Object.keys(t.sites).some(j => t.sites[j].n === id && coast(j)) ? 6 : 0;
   for (const k of ['city', 'town']) for (let i = 0; i < left[k]; i++) {
-    const cap = home(), st = cap == null && k === 'city' ? S.starts(m, s.order.length)[seat] : null, l = V.filter(v => !t.sites[v.i] && !siteWhy(t, id, v.i, k)).sort((a, b) => (st ? Math.hypot(a.x - st.x, a.y - st.y) - Math.hypot(b.x - st.x, b.y - st.y) : 0) || val(b.i, cap) - val(a.i, cap) || a.i - b.i);
+    const cap = home(), st = cap == null && k === 'city' ? S.starts(m, s.order.length)[seat] : null, l = V.filter(v => !t.sites[v.i] && !siteWhy(t, id, v.i, k)).sort((a, b) => (st ? Math.hypot(a.x - st.x, a.y - st.y) - Math.hypot(b.x - st.x, b.y - st.y) : 0) || val(b.i, cap) + port(b.i) - val(a.i, cap) - port(a.i) || a.i - b.i);
     if (!l.length) break; out.push([l[0].i, k]); t.sites[l[0].i] = Object.assign({ n: id, k }, k === 'city' && cap == null ? { cap: 1 } : {});
   }
   return out;
@@ -83,14 +85,14 @@ function yields(s) {
   for (const v in s.sites) { const c = s.sites[v]; if (Object.values(s.mob).some(x => x.v === +v)) continue; V[v].c.forEach(k => { (at[k] = at[k] || []).push(c); }); }
   const flood = s.ev && s.ev.id === 'flood';
   s.dice.forEach(d => { const num = d[0] + d[1], hit = {}; if (num === 7) return;
-    m.c.forEach((c, k) => { if (c.n !== num || !at[k] || !YIELD[c.t] || guardAt(s, k) || s.rob0 === k || s.stop[k]) return;
+    m.c.forEach((c, k) => { if (c.n !== num || !at[k] || !YIELD[c.t] || guardAt(s, k) || s.rob0 === k || s.stop[k] || pc(s) && S.core.B.dead(s, k)) return;
       at[k].forEach(x => { const id = holds(x); if (s.own[k] && s.own[k] !== '-' && enemies(s, s.own[k], id)) return; const y = Object.assign({}, YIELD[c.t][x.o || x.k !== 'city' ? 0 : 1]); if (flood && c.t === 'f' && riverAt(s, k).length) y.grain++; for (const g in y) got[id][g] = (got[id][g] || 0) + y[g]; hit[id] = 1; (lit[id] = lit[id] || {})[k] = 1; }); });
     /* 科技 3 級：這一擲什麼都沒拿到，自選 1 張 */
     s.order.forEach(i => { if (!hit[i] && s.N[i].s >= 3 && sitesOf(s, i).length) got[i].any = (got[i].any || 0) + 1; }); });
   return { got, lit };
 }
-/* 圍城：旁邊的陸地要佔下 2 格（只有 1 格就佔 1 格）才攻得下 */
-const siege = (s, v, by) => { const V = verts(s), m = mapOf(s), l = V[v].c.filter(k => dryland(m.c[k])); return { has: l.filter(k => s.own[k] === by).length, need: Math.min(2, l.length) }; };
+/* 圍城：旁邊的陸地要佔下 2 格（只有 1 格就佔 1 格）才攻得下。有要塞的要全部佔滿 */
+const siege = (s, v, by) => { const V = verts(s), m = mapOf(s), l = V[v].c.filter(k => dryland(m.c[k])); return { has: l.filter(k => s.own[k] === by).length, need: s.sites[v] && s.sites[v].f ? l.length : Math.min(2, l.length) }; };
 
 const fight = (s, c) => { const m = mapOf(s), n = where(s, c); return m.c[c].t === 's' ? (/[海灣洋峽]$/.test(n) ? n + '海戰' : n + ' 海戰') : /^[A-K]\d/.test(n) ? n + ' 之戰' : n + '之戰'; };
 const ageOf = (len, round) => { const a = LENS[len].a; return round <= a[0] ? 0 : round <= a[0] + a[1] ? 1 : 2; };
@@ -355,7 +357,7 @@ function enforce(s, goal, win, lose) {
   if (v3(s) && (goal === 'gold' || goal === 'free')) { const ask = goal === 'gold' ? 6 : 3, v = Math.min(ask, l.gold); gain(s, l, -v); gain(s, w, v); s.due.push(`${l.name}付了 £${v} 給${w.name}。${v < ask ? `還差 £${ask - v}，用資源卡抵，1 張抵 £2。` : ''}`); return; }
   if (goal === 'tribute') s.trib.push({ from: lose, to: win, r: 3 });
   if (goal === 'humil') { w.vx++; l.vx--; }
-  if (goal === 'disarm') l.army = Math.min(l.army, 2);
+  if (goal === 'disarm') { if (pc(s)) { S.core.B.trim(s, lose, 2); for (const v in s.sites) if (s.sites[v].n === lose) delete s.sites[v].f; } else l.army = Math.min(l.army, 2); }
   s.due.push(`${w.name}對${l.name}執行「${g.n}」：${g.t}`);
 }
 /* 換旗。打仗換來的先記下戰前是誰的，戰爭結束才還得回去 */
@@ -397,7 +399,7 @@ const H = {
         amb: [pool[(i * 2) % pool.length], pool[(i * 2 + 1) % pool.length]], pick: null, ambOk: false, hist: [] };
       if (blitz) Object.assign(s.N[x.id].laws, { econ: 'inter', soc: 'fact' });
     });
-    if (d.v3) { open3(s, d); if (d.grace != null) s.cfg.grace = clamp(d.grace | 0, 0, 3); }
+    if (d.v3) { open3(s, d); if (d.grace != null) s.cfg.grace = clamp(d.grace | 0, 0, 3); if (d.pc && S.core.B && verts(s)) S.core.B.open(s, 1); }
     titles(s);
     say(s, 'gold', `「${s.name}」開局，${s.order.length} 個列強登場。`);
     return s;
@@ -408,7 +410,7 @@ const H = {
     if (a && firm(s) && s.step !== 'C') return s;   // 要等大家都按好了（ok），不能自己往下按
     if (firm(s)) s.asks = s.asks.filter(q => q.k !== 'trap');
     if (v3(s) && (s.duel || (s.step === 'D' && s.play))) return s;   // 有人還沒回答，先等他
-    if (s.step === 'S') { say(s, 'era', `${AGES[s.age].n}開始。`); const r = rng(d.seed); if (s.cfg.mv) stir(s, r, {}); return dawn(s, r); }
+    if (s.step === 'S') { say(s, 'era', `${AGES[s.age].n}開始。`); const r = rng(d.seed); if (pc(s)) S.core.B.start(s); if (s.cfg.mv) stir(s, r, {}); return dawn(s, r); }
     if (s.step === 'A') { s.step = 'B'; return s; }
     if (s.step === 'B') { s.step = 'C'; s.turn = 0; while (v3(s) && !present(s).includes(seat(s))) s.turn++; return s; }
     if (s.step === 'C') { do { if (s.turn < s.order.length - 1) s.turn++; else { s.step = 'D'; } } while (v3(s) && s.step === 'C' && !present(s).includes(seat(s))); return s; }
@@ -492,7 +494,7 @@ const H = {
   },
   cnt(s, d) {
     const n = s.N[d.n]; if (!n) return s;
-    const max = { town: 12, city: 8, army: 40, ship: 20, t: AGES[s.age].cap, p: AGES[s.age].cap, s: AGES[s.age].cap }[d.k] || (v3(s) && d.k === 'rail' ? 40 : null); if (max == null) return s;
+    const max = { town: 12, city: 8, army: 40, ship: 20, t: AGES[s.age].cap, p: AGES[s.age].cap, s: AGES[s.age].cap }[d.k] || (v3(s) && d.k === 'rail' ? 40 : null); if (max == null || pc(s) && ['army', 'ship', 'rail'].includes(d.k)) return s;   // 棋子在地圖上的局，這幾個數字由網站算
     const lo = v3(s) && (d.k === 'town' || d.k === 'city') ? n[d.k] - loose(s, d.n)[d.k] : 0;   // 已經放在地圖上的不能少算
     n[d.k] = clamp(d.v | 0, verts(s) ? lo : 0, max); if ('tps'.includes(d.k)) metros(s); titles(s); return s;
   },
@@ -508,14 +510,14 @@ const H = {
   port(s, d) { const n = s.N[d.n]; if (n && (d.g === 'any' || G[d.g])) { if (d.v) n.ports[d.g] = 1; else delete n.ports[d.g]; } return s; },
   map(s, d, a) { if (firm(s) && !myMap(s, a.w)) return s;
     /* 3.0：形狀一樣的地圖只是改板塊或數字，城鎮和旗子留著；形狀不同就全部收回，重放一次 */
-    if (v3(s)) { const a = mapOf(s), o = a && a.rows.join(), b = S.decode && S.decode(d.code); if (b && o === b.rows.join()) { s.map = d.code; const V = verts(s); Object.keys(s.sites).forEach(v => { if (!s.sites[v].o && !V[v].c.some(x => dryland(b.c[x]))) delete s.sites[v]; }); return s; } if (s.step !== 'S' && a) return s; s.sites = {}; }
-    s.map = d.code || null; s.own = {}; s.gone = {}; return s; },
+    if (v3(s)) { const a = mapOf(s), o = a && a.rows.join(), b = S.decode && S.decode(d.code); if (b && o === b.rows.join()) { s.map = d.code; const V = verts(s); Object.keys(s.sites).forEach(v => { if (!s.sites[v].o && !V[v].c.some(x => dryland(b.c[x]))) delete s.sites[v]; }); if (pc(s)) S.core.B.remap(s); return s; } if (s.step !== 'S' && a) return s; s.sites = {}; }
+    s.map = d.code || null; s.own = {}; s.gone = {}; if (s.cfg.pc && S.core.B) { S.core.B.open(s, 1); if (!verts(s)) delete s.cfg.pc; } return s; },
   /* 替進行中的地圖標上河：格子和旗子都不動，舊戰局才能中途加河 */
-  riv(s, d, x) { if (firm(s) && !myMap(s, x.w)) return s; const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
+  riv(s, d, x) { if (firm(s) && !myMap(s, x.w)) return s; const a = S.decode && S.decode(d.code), b = mapOf(s); if (!a || !b || a.rows.join() !== b.rows.join() || a.c.some((x, k) => x.t !== b.c[k].t)) return s; s.map = d.code; if (pc(s)) S.core.B.remap(s); say(s, 'gold', a.rv ? `測量隊在地圖上標出 ${a.rv.length} 條河。` : '地圖上的河拿掉了。'); return s; },
   /* 在地圖上插旗：只是標記誰控制哪一格，棋盤才是準的 */
   flag(s, d, a) { if (!where(s, d.c)) return s;
     /* 3.0：只插自己的旗，和平時不能插到別國的地上。走進敵人的地，戰爭結束要還；收旗只收得掉自己的 */
-    if (v3(s)) { if (!s.N[d.n] || !dryland(mapOf(s).c[d.c])) return s; if (d.off) { if (s.own[d.c] === d.n) { const w = s.wars.find(x => d.c in x.was); if (w && w.was[d.c]) s.own[d.c] = w.was[d.c]; else delete s.own[d.c]; if (w) delete w.was[d.c]; } return s; }
+    if (v3(s)) { if (!s.N[d.n] || !dryland(mapOf(s).c[d.c])) return s; if (d.off) { if (s.own[d.c] === d.n) { const w = s.wars.find(x => d.c in x.was); if (w && w.was[d.c]) s.own[d.c] = w.was[d.c]; else delete s.own[d.c]; if (w) delete w.was[d.c]; } return s; } if (pc(s)) return s;   // 部隊走進去就會插旗，不用自己插
       const h = holder(s, d.c), w = h && h !== d.n ? enemies(s, d.n, h) : null; if (guardAt(s, d.c) || h && h !== d.n && !w) return s;
       /* 貼著別台裝置的城鎮：在打仗就要用進攻的（他說沒有人守，才走得進去），沒打仗就不能進去。跟沒人玩的國家打仗時，可以直接走進去 */
       if (firm(s)) { const l = keepers(s, d.c, d.n), no = l.filter(i => !mine3(s, i, a)); if (no.some(i => enemies(s, d.n, i)) || no.length && !l.some(i => mine3(s, i, a) && enemies(s, d.n, i))) return s; } seize(s, w, d.c, d.n); return s; } s.wars.forEach(w => { delete w.was[d.c]; }); if (d.n === '-' || s.N[d.n]) s.own[d.c] = d.n; else delete s.own[d.c]; return s; },
@@ -567,14 +569,14 @@ const H = {
   },
   /* D 是守方自己填的部隊，以他填的為準。他說沒有人守，攻方就直接走進去 */
   defend(s, d) {
-    const q = s.duel; if (!q || !TAC_D[d.td]) return s; s.duel = null; const b = d.D && typeof d.D === 'object' ? Object.assign({}, q.b, { D: troops(d.D, s.N[q.b.d], q.b.ter === 'sea') }) : q.b;
+    const q = s.duel; if (!q || !TAC_D[d.td]) return s; if (q.pc) return S.core.B.clash(s, q.hand && Array.isArray(d.rd) ? Object.assign({}, q, { rd: [clamp(d.rd[0] | 0, 2, 12), 0] }) : q, d.td, d.air); s.duel = null; const b = d.D && typeof d.D === 'object' ? Object.assign({}, q.b, { D: troops(d.D, s.N[q.b.d], q.b.ter === 'sea') }) : q.b;
     if (d.D && !(b.ter === 'sea' ? b.D.fl : ['l1', 'l2', 'l3', 'arm'].some(k => b.D[k]))) {
       if (b.ter !== 'sea' && where(s, b.at)) seize(s, enemies(s, b.a, b.d), b.at, b.a); s.bat = { r: s.round, y: s.year, b, res: 'walk', no: (s.bat ? s.bat.no : 0) + 1 };
       say(s, 'war', `${where(s, b.at) || '那一格'}沒有人守，${nm(s, b.a)}走了進去。`, b.a); return s;
     }
     return H.battle(s, { b, ta: q.ta, td: d.td, ra: q.ra, rd: q.hand && Array.isArray(d.rd) ? [clamp(d.rd[0] | 0, 2, 12), 0] : q.rd });
   },
-  unduel(s) { if (s.duel) s.duel = null; return s; },
+  unduel(s) { const q = s.duel; if (q && q.pc) S.core.B.undo(s, q); if (q) s.duel = null; return s; },
   battle(s, d, a) {
     const b = d.b, c = calc(s, b), sea = b.ter === 'sea', rule = firm(s) && a;
     /* 守方在別台裝置上：要他自己填部隊、自己選怎麼擋（duel）。中立守軍貼著別人的城鎮，也要他自己清 */
@@ -604,7 +606,7 @@ const H = {
     /* 旁邊的地佔夠了才攻得下。沒有地圖的局看不出來，要對方說對 */
     if (firm(s)) { const g = c && siege(s, d.v, d.by); if (c ? g.has < g.need : !mine3(s, d.from, x)) return s; }
     t[d.k]--; const pl = c ? spot(s, d.v) : where(s, d.at); s.occ.push(Object.assign({ id: 'o' + s.log.length, by: d.by, from: d.from, k: d.k, cap: !!d.cap, at: pl && !c ? d.at : null }, c ? { v: d.v } : {})); if (c) c.o = d.by; else if (pl) seize(s, w, d.at, d.by);
-    w.ws[d.from] = clamp(w.ws[d.from] - (d.cap ? 5 : 2), 0, 15); w.ws[d.by] = clamp(w.ws[d.by] + 1, 0, 15); setTens(s, 4);
+    w.ws[d.from] = clamp(w.ws[d.from] - (d.cap ? 5 : 2), 0, 15); w.ws[d.by] = clamp(w.ws[d.by] + 1, 0, 15); setTens(s, 4); if (pc(s)) { if (c) delete c.f; S.core.B.rebase(s); }
     say(s, 'war', `${a.name}攻下${t.name}的${d.cap ? '首都' : d.k === 'city' ? '城市' : '村莊'}${pl}。`, a.id); return s;
   },
   freed(s, d, a) {
@@ -629,13 +631,15 @@ const H = {
       w.goals.filter(g => win.includes(g.by)).forEach(g => enforce(s, g.g, g.by, g.to));
       say(s, 'war', `戰爭結束，${win.map(x => nm(s, x)).join('、')}獲勝。`, win[0]);
     } else say(s, 'war', `${w.a.map(x => nm(s, x)).join('、')}和${w.d.map(x => nm(s, x)).join('、')}簽下停戰協定，雙方回到戰前邊界。`, w.a[0]);
-    setTens(s, -6); return s;
+    setTens(s, -6); if (pc(s)) { S.core.B.rebase(s); S.core.B.homeward(s); } return s;
   },
   pact(s, d) { if (!PACTS[d.k] || !s.N[d.a] || !s.N[d.b] || d.a === d.b || s.pacts.some(p => p.k === d.k && [p.a, p.b].includes(d.a) && [p.a, p.b].includes(d.b))) return s; s.pacts.push({ id: 'p' + s.log.length, k: d.k, a: d.a, b: d.b, r: PACTS[d.k].r }); say(s, 'dip', `${nm(s, d.a)}和${nm(s, d.b)}簽訂「${PACTS[d.k].n}」。`, d.a); return s; },
   unpact(s, d) { const i = s.pacts.findIndex(p => p.id === d.p); if (i < 0 || !s.N[d.by]) return s; const p = s.pacts[i]; s.pacts.splice(i, 1); const n = s.N[d.by]; setInf(n, 2); setStab(n, -1); setTens(s, 3); say(s, 'dip', `${n.name}撕毀「${PACTS[p.k].n}」。`, d.by); return s; },
   /* ---------- 3.0 ---------- */
   /* 舊戰局升級：錢先填手上有的，城鎮再慢慢放上地圖 */
-  v3(s, d) { if (s.over) return s; if (d.mv) s.cfg.mv = 1; if (v3(s)) { if (d.v3 > 1) s.cfg.v3 = 2; return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
+  v3(s, d, a) { if (s.over) return s; if (d.mv) s.cfg.mv = 1; if (v3(s)) { if (d.v3 > 1) s.cfg.v3 = 2;
+    /* 玩到一半，把鐵路和部隊也放到地圖上：有人玩的國家都同意才換 */
+    if (d.pc && !s.cfg.pc && S.core.B && verts(s) && !s.duel) { s.pcv = s.pcv || {}; (Array.isArray(d.n) ? d.n : []).forEach(i => { if (s.N[i] && s.who[i] && mine3(s, i, a)) s.pcv[i] = 1; }); if (s.order.filter(i => s.who[i]).every(i => s.pcv[i])) { delete s.pcv; S.core.B.open(s, 2); say(s, 'gold', '從這裡開始，鐵路、航線和部隊也放到地圖上。'); } } return s; } /* 3.0 剛出的那幾個鐘頭開的局，打開更嚴格的規則 */ open3(s, d); if (s.play) s.play = null; say(s, 'gold', '從這裡開始，網站幫大家記錢，城鎮也放到地圖上。'); return s; },
   /* 認領國家：set = { 國: 裝置或 null } */
   who(s, d, a) {
     if (!v3(s) || !d.set) return s; if (!firm(s)) { for (const i in d.set) if (s.N[i]) s.who[i] = d.set[i] ? String(d.set[i]).slice(0, 16) : null; return step3(s, d.seed); }
@@ -671,7 +675,7 @@ const H = {
   /* 放、升級、收回城鎮。手上還有沒放的就先放那些，沒有才算新蓋的 */
   site(s, d) {
     const n = s.N[d.n]; if (!v3(s) || !n || !verts(s)) return s; const c = s.sites[d.v];
-    if (!d.k) { if (c && c.n === d.n && !c.o) delete s.sites[d.v]; return s; }
+    if (!d.k) { if (c && c.n === d.n && !c.o) { delete s.sites[d.v]; if (pc(s)) S.core.B.reset(s, d.n); } return s; }
     if ((d.k !== 'town' && d.k !== 'city') || siteWhy(s, d.n, d.v, d.k)) return s; const left = loose(s, d.n), pl = spot(s, d.v);
     if (c) { if (!left.city) { n.town--; n.city++; say(s, 'gold', `${n.name}把${pl}的村莊升級成城市。`, n.id); } c.k = 'city'; }
     else { if (!left[d.k]) { n[d.k]++; say(s, 'gold', `${n.name}在${pl}蓋了村莊。`, n.id); } s.sites[d.v] = { n: d.n, k: d.k }; }
@@ -681,7 +685,7 @@ const H = {
   built(s, d) {
     const n = s.N[d.n], c = v3(s) && n && costs(s, n).find(x => x.id === d.k); if (!c || c.lock) return s;
     if (d.k === 'town' || d.k === 'city') { if (verts(s) || (d.k === 'city' && !n.town)) return s; n[d.k]++; if (d.k === 'city') n.town--; }
-    else if ('tps'.includes(d.k)) { n[d.k]++; metros(s); } else if (BUILT[d.k]) { if (d.cash) { if (d.k !== 'inf' || n.gold < 4) return s; gain(s, n, -4); } BUILT[d.k](n); }
+    else if ('tps'.includes(d.k)) { n[d.k]++; metros(s); } else if (pc(s)) return s; else if (BUILT[d.k]) { if (d.cash) { if (d.k !== 'inf' || n.gold < 4) return s; gain(s, n, -4); } BUILT[d.k](n); }
     say(s, 'gold', `${n.name}：${c.n}。`, n.id); titles(s); return s;
   },
   gold(s, d) { const n = s.N[d.n]; if (v3(s) && n) gain(s, n, d.d | 0); return s; },
@@ -709,7 +713,7 @@ const H = {
   /* 割讓：勝方在地圖上挑一座 */
   given(s, d) {
     const i = s.give ? s.give.findIndex(g => g.id === d.g) : -1; if (i < 0) return s; const g = s.give[i], c = s.sites[d.v]; if (!c || c.n !== g.from || c.k !== g.k || c.o) return s;
-    s.give.splice(i, 1); s.N[g.from][g.k]--; s.N[g.by][g.k]++; c.n = g.by; delete c.cap; say(s, 'war', `${nm(s, g.from)}把${spot(s, d.v)}的${g.k === 'city' ? '城市' : '村莊'}割讓給${nm(s, g.by)}。`, g.by); return s;
+    s.give.splice(i, 1); s.N[g.from][g.k]--; s.N[g.by][g.k]++; c.n = g.by; delete c.cap; if (pc(s)) S.core.B.rebase(s); say(s, 'war', `${nm(s, g.from)}把${spot(s, d.v)}的${g.k === 'city' ? '城市' : '村莊'}割讓給${nm(s, g.by)}。`, g.by); return s;
   },
 
   bloc(s, d) { const w = s.wars.find(x => x.id === 'ww'); if (!w || !s.N[d.n]) return s;
@@ -761,7 +765,7 @@ const lead = (s, l) => firm(s) && l.find(i => s.who[i]) || l[0];
 const mayEnd = (s, i, a) => mine3(s, i, a) || !!s.out[i];
 /* 這一格歸誰管：插旗的、主場的，還有城鎮貼著它的 */
 const keepers = (s, c, n) => { const V = verts(s), h = holder(s, c); return [...new Set([h, ...(V ? Object.keys(s.sites).filter(v => V[v].c.includes(c)).map(v => holds(s.sites[v])) : [])])].filter(i => i && i !== n); };
-const retaken = (s, o) => { if (o.v == null) return false; const g = siege(s, o.v, o.from); return g.has >= g.need; };
+const retaken = (s, o) => { if (o.v == null) return false; if (pc(s)) { const l = verts(s)[o.v].c, has = i => l.some(c => S.bd.bodies(s, c, i) > 0); if (has(o.from) && !has(o.by)) return true; } const g = siege(s, o.v, o.from); return g.has >= g.need; };
 /* 守方自己填的部隊：只收數字，加起來不超過他的軍力 */
 function troops(D, n, sea) {
   const o = {}, num = (k, hi) => { const v = clamp(Math.floor(+D[k] || 0), 0, hi); if (v) o[k] = v; }; ['fort', 'trench', 'home', 'cut'].forEach(k => { if (D[k]) o[k] = true; }); num('air', 6); if (sea) { num('fl', n ? n.ship : 0); return o; }
@@ -816,7 +820,7 @@ function dawn(s, r) {
   s.dice = s.dq.splice(0, s.cfg.rolls);
   if (s.dice.some(d => d[0] + d[1] === 7)) s.riot = unrest(s).id; else s.riot = null;
   GOODS.forEach(g => { const m = s.mk[g.id]; m.h.push(price(s, g.id)); if (m.h.length > 16) m.h.shift(); });
-  return s;
+  if (pc(s)) S.core.B.dawn(s, id); return s;
 }
 
 /* 3.0：事件裡跟錢、跟地點有關的部分。s.ev.got 是各國多拿或少掉的錢，s.ev.at 是出事的格子 */
@@ -833,7 +837,7 @@ function omen(s, id, L) {
     if (id === 'strike' && s.ev.who) { const c = {}; sitesOf(s, s.ev.who).forEach(v => V[v].c.forEach(k => { if (m.c[k].n && !guardAt(s, k)) c[k] = (c[k] || 0) + S.PIP[m.c[k].n] * (s.sites[v].k === 'city' ? 2 : 1); })); const k = Object.keys(c).sort((a, b) => c[b] - c[a] || a - b)[0]; if (k != null) { s.stop[k] = 1; s.ev.at = +k; } }
     /* 叛亂：分數最高的國家，離首都最遠的城鎮旁邊 */
     if (id === 'uprise') { const n = L.slice().sort((a, b) => vp(s, b).v - vp(s, a).v)[0], l = sitesOf(s, n.id).filter(v => !s.sites[v].o), cap = l.find(v => s.sites[v].cap), far = l.filter(v => v !== cap).sort((a, b) => (cap == null ? 0 : Math.hypot(V[b].x - V[cap].x, (V[b].y - V[cap].y) * .87) - Math.hypot(V[a].x - V[cap].x, (V[a].y - V[cap].y) * .87)) || a - b)[0];
-      const k = far == null ? null : V[far].c.find(x => dryland(m.c[x]) && !guardAt(s, x)); s.ev.who = n.id; if (k != null) { s.mob[k] = { g: 2, v: far }; s.ev.at = k; } }
+      const k = far == null ? null : V[far].c.find(x => dryland(m.c[x]) && !guardAt(s, x) && !(pc(s) && S.bd.inHex(s, x).length)); s.ev.who = n.id; if (k != null) { s.mob[k] = { g: 2, v: far }; s.ev.at = k; } }
   }
   s.ev.got = got;
 }
@@ -847,8 +851,8 @@ function ledger(s, r) {
     const pp = 2 + (f.pp || 0); n.pp = clamp(n.pp + pp, 0, 10); row.pp = pp;
     setInf(n, -1);
     IGS.forEach(g => { if (n.ig[g.id]) n.ig[g.id] -= Math.sign(n.ig[g.id]); });
-    if (n.fc) { n.fl--; if (n.fl <= 0) { const c = by(FOCUS, n.fc), x = c.fx || {}; n.done.push(c.id); n.fc = null; n.fl = 0; row.focus = c.id; if (c.now) row.now.push(c.now); if (v3(s) && c.id === 'i3') gain(s, n, 6);
-      if (x.army1) n.army += 1; if (x.vp1) n.vx += x.vp1; if (x.stab1) setStab(n, x.stab1);
+    if (n.fc) { n.fl--; if (n.fl <= 0) { const c = by(FOCUS, n.fc), x = c.fx || {}; n.done.push(c.id); n.fc = null; n.fl = 0; row.focus = c.id; if (c.now) row.now.push(c.now); if (v3(s) && c.id === 'i3') gain(s, n, 6); if (pc(s)) S.core.B.boon(s, n.id, c.id);
+      if (x.army1 && !pc(s)) n.army += 1; if (x.vp1) n.vx += x.vp1; if (x.stab1) setStab(n, x.stab1);
       say(s, 'law', `${n.name}完成國策「${c.n}」。`, n.id); } }
     rows[n.id] = row;
   });
@@ -856,7 +860,7 @@ function ledger(s, r) {
   inc.forEach(n => { const t = L.filter(x => x !== n).sort((a, b) => a.stab - b.stab)[0]; if (t) { setStab(t, -1); rows[t.id].sx.push([`${n.name}煽動`, -1]); } });
   /* 革命 */
   L.forEach(n => { if (n.stab <= 0) {
-    const to = { auto: 'const', const: 'rep', rep: 'auto', total: 'rep' }[n.laws.gov]; n.laws.gov = to; n.gov0++; n.stab = 4; n.army = Math.max(0, n.army - 2); n.vx--;
+    const to = { auto: 'const', const: 'rep', rep: 'auto', total: 'rep' }[n.laws.gov]; n.laws.gov = to; n.gov0++; n.stab = 4; if (pc(s)) S.core.B.trim(s, n.id, n.army - 2); else n.army = Math.max(0, n.army - 2); n.vx--;
     warsOf(s, n.id).forEach(w => { w.ws[n.id] = clamp(w.ws[n.id] - 3, 0, 15); });
     rows[n.id].rev = LAWS.gov[to].n; say(s, 'bad', `${n.name}爆發革命，改行${LAWS.gov[to].n}。`, n.id); } });
   if (s.rmod.navy) { const m = Math.max(...L.map(n => n.ship)); if (m > 0) L.filter(n => n.ship === m).forEach(n => { n.vx++; rows[n.id].now.push('海軍競賽第一，+1 分'); }); }
@@ -864,7 +868,7 @@ function ledger(s, r) {
   s.wars.forEach(w => { [...w.a, ...w.d].forEach(x => { const agg = w.a.includes(x); if (w.id !== 'ww' && (agg || s.round - w.r >= 2)) w.ws[x] = clamp(w.ws[x] - 1, 0, 15); }); });
   /* 條約、貢金到期 */
   s.pacts = s.pacts.filter(p => --p.r > 0); s.trib = s.trib.filter(t => --t.r > 0);
-  titles(s);
+  if (pc(s)) S.core.B.dusk(s, rows); titles(s);
   /* 列強大會：每個時代最後一回合 */
   const len = LENS[s.cfg.len].a, ends = [len[0], len[0] + len[1], len[0] + len[1] + len[2]].filter((e, i, a) => e > 0 && a.indexOf(e) === i);
   let cong = null;
@@ -908,8 +912,9 @@ function apply(s, a) {
     /* 嚴格的局：每個動作都要寫是哪台裝置按的，而且那一國真的歸它管 */
     if (firm(s)) { if (!a.w) return s; s.order.forEach(k => { if (s.out[k] && s.who[k] === a.w) { delete s.out[k]; say(s, 'dip', `${nm(s, k)}回來了。`, k); } }); }
     const i = actor(s, a); if (i && (firm(s) ? s.who[i] !== a.w : s.who[i] && !mine3(s, i, a))) return s; }
+  if (pc(s) && S.core.B.no.includes(a.t)) return s;
   const was = v3(s) ? at(s) : '';
-  try { s = h(s, a.d || {}, a) || s; if (was && at(s) !== was) s.ok = {}; return s; } catch (e) { if (S.strict) throw e; return s; }
+  try { s = h(s, a.d || {}, a) || s; if (was && at(s) !== was) s.ok = {}; if (pc(s)) S.core.B.tally(s); return s; } catch (e) { if (S.strict) throw e; return s; }
 }
 const sortActs = acts => acts.slice().sort((x, y) => x.l - y.l || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 /* 復原只退得掉自己裝置按的 */
@@ -917,6 +922,8 @@ function live(acts) { const l = sortActs(acts), gone = new Set(), by = {}; let h
 /* 別台裝置傳來的動作可能壞掉，跳過就好，不要整局打不開 */
 function fold(acts) { let s = null; live(acts).forEach(a => { try { s = apply(s, a); } catch (e) { if (S.strict) throw e; } }); return s; }
 
+/* 棋子（board.js）要用到的內部函式。它載入以後會把自己登記在 B */
+S.core = { H, say, setStab, setInf, setTens, gain, seize, mine3, firm, dryland, titles, B: null };
 Object.assign(S, { by, clamp, rng, shuffle, G, nat, nm, natList: list, warsOf, sideOf, enemies, occOf, fx, clout, mood, weight, drift, lawChance, spyChance, cabCost, price, swing, raw, quote,
   v3, firm, mayTake, undivided, myMap, keepers, fenced, retaken, lead, robber, verts, grace, present, waitFor, holds, sitesOf, loose, spot, siteWhy, autoSites, holder, guardAt, portsOf, yields, siege, bill, costs, vp, ambOk, gdp, taxOf, unrest, calc, tacOk, resOf, odds, focusWhy, at, seat, mapOf, hasRiver, riverAt, where, fight, apply, fold, live, sortActs, ageOf });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -75,14 +75,17 @@ function push(t, d) {
   const l = lamport(), a = { id: String(l).padStart(5, '0') + dev + (St.seq++).toString(36), l, t, d: d || {}, w: id };
   St.acts.set(a.id, a); St.own.push(a); refold(); keep(); if (St.net) St.net.push([a]); later(); emit(t); return a;
 }
-/* 復原：只退自己裝置按的。別人已經接著做了，就只能退只動到自己的那幾種（LONE）；回答過的不能反悔。回傳退掉的動作，不能退就回傳一句話 */
-const LONE = ['site', 'built', 'flag', 'cnt', 'adj', 'gold', 'focus', 'rush', 'name', 'amb', 'ambok', 'evfail', 'counter'];
+/* 復原：只退自己裝置按的。別人已經接著做了，就只能退只動到自己的那幾種（LONE）；回答過的、擲過骰子的不能反悔。回傳退掉的動作，不能退就回傳一句話。
+   放棋子和走路（MEN）：還在同一步就能退。已經換人了，別人可能照著你的棋子做了決定，就不行 */
+const LONE = ['site', 'built', 'flag', 'cnt', 'adj', 'gold', 'focus', 'rush', 'name', 'amb', 'ambok', 'evfail', 'counter'], MEN = ['lay', 'lift', 'auto4', 'go'];
 function undo() {
-  const s = St.state, l = S.live([...St.acts.values()]).filter(a => a.t !== 'new'); if (!l.length) return '沒有可以退回的動作。';
+  const s = St.state, all = S.live([...St.acts.values()]), l = all.filter(a => a.t !== 'new'); if (!l.length) return '沒有可以退回的動作。';
   if (!s || !s.cfg.v3) { const a = l[l.length - 1]; push('undo', { x: a.id }); return a; }
   const own = l.filter(a => a.w === id && !['who', 'v3', 'want', 'unwant', 'allow', 'out', 'back', 'fork'].includes(a.t)), a = own[own.length - 1]; if (!a) return '你還沒有做什麼可以退回。';
   const after = l.slice(l.indexOf(a) + 1).some(x => x.w !== id), solo = mine().length === S.present(s).length;
-  if (after && !LONE.includes(a.t)) return '別人已經接著做了，不能退回。'; if (!solo && ['defend', 'pick', 'side', 'ans'].includes(a.t)) return '已經回答了，不能反悔。';
+  const same = () => { const was = S.fold(all.slice(0, all.indexOf(a))); return !!was && S.at(was) === S.at(s); };
+  if (!solo && !s.duel && ['raid', 'raze'].includes(a.t)) return '骰子擲過了，不能反悔。';
+  if (after && !LONE.includes(a.t) && !(MEN.includes(a.t) && same())) return '別人已經接著做了，不能退回。'; if (!solo && ['defend', 'pick', 'side', 'ans'].includes(a.t)) return '已經回答了，不能反悔。';
   push('undo', { x: a.id }); return a;
 }
 

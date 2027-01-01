@@ -2,7 +2,7 @@
 const { load, done } = require('./lib'), fs = require('fs'), no = () => {};
 /* 一個假的瀏覽器，只夠把那幾頁的字畫出來 */
 Object.assign(globalThis, { window: globalThis, addEventListener: no, scrollTo: no, matchMedia: () => ({ matches: false, addEventListener: no }), location: { hash: '', pathname: '/', search: '', hostname: 'localhost' }, localStorage: { getItem: () => null, setItem: no, removeItem: no }, document: { hidden: false, currentScript: null, addEventListener: no, querySelector: () => null, querySelectorAll: () => [] } });
-const S = load('data', 'engine', 'mapgen', 'geo', 'theatres', 'rules', 'art', 'atlas', 'sync', 'kit', 'shop', 'play', 'pages'), K = S.kit, St = S.Store, bad = [], N = +process.argv[2] || 200, G = S.GOODS;
+const S = load('data', 'engine', 'mapgen', 'board', 'geo', 'theatres', 'rules', 'art', 'atlas', 'sync', 'kit', 'shop', 'play', 'pages', 'field'), K = S.kit, St = S.Store, bad = [], N = +process.argv[2] || 200, G = S.GOODS;
 const text = h => h.replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const sum = [0, 1].map(() => ({ moved: 0, rounds: 0, few: 0, first: 0, games: 0 })); let lines = 0, cards = 0;
 
