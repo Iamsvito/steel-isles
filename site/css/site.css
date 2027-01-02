@@ -28,6 +28,10 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;to
 .ttl{flex:1;display:grid;line-height:1.25}.ttl b{font-size:17px}.ttl span{font-size:12.500px;opacity:.86}
 .tools{display:flex;align-items:center}
 .tl{background:none;border:0;color:inherit;min-height:44px;padding:0 9px;font-size:15px;font-weight:600;border-radius:4px}.tl:hover{background:rgb(255 255 255/.14)}.tl.ln{font-size:13px;opacity:.9;text-decoration:underline;text-underline-offset:3px}
+/* 正在打仗的國家，右上角貼一個「戰」。貼在角上，才不會擠到國名 */
+.nt{position:relative}.nt .wr{position:absolute;top:-6px;right:-3px;font-style:normal;font-size:12px;line-height:1;font-weight:700;color:#f6e7c4;background:#8e1a22;border:1.5px solid #f6e7c4;border-radius:4px;padding:2px 3px 3px}
+/* 打仗中：卡片最上面的紅條 */
+.atwar{display:flex;align-items:center;gap:10px 12px;background:#7a1b20;color:#f6e7c4;border-radius:5px;padding:10px 12px;margin:6px 0 10px}.atwar p{flex:1;margin:0;font-size:15.500px;line-height:1.45}.atwar b{display:block;font-size:18px;line-height:1.3}.atwar .wb{flex:none;border:0;border-radius:4px;background:#f6e7c4;color:#5c1116;font-weight:700;font-size:16px;min-height:46px;padding:6px 13px}.atwar .wb:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .front .tl,.ruling .tl{color:var(--ink)}.front .tl:hover,.ruling .tl:hover{background:var(--pane)}
 .nts{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;padding:4px 10px 8px}
 .nt{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 6px;text-align:left;background:rgb(255 255 255/.12);color:#fff;border:0;border-radius:4px;padding:5px 8px 4px;min-height:52px;border-bottom:3px solid transparent}
@@ -73,7 +77,7 @@ button:disabled{opacity:.42;cursor:default}
 
 /* 一次一張卡 */
 .task{margin:0;padding:12px 0 4px;border-top:5px solid var(--c,var(--ink))}.task h1{margin:2px 0 8px;font-size:clamp(25px,6.6vw,32px);display:flex;align-items:center;gap:10px}.task>p{font-size:17px}.task .hint{font-size:14.500px}
-.tag{display:flex;align-items:center;gap:10px;margin:0;font-size:14px;color:var(--mute)}.tag .who{color:var(--ink);font-size:16px}
+.tag{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:0;font-size:14px;color:var(--mute)}.tag .who{color:var(--ink);font-size:16px}
 .task .bk{float:right;background:none;border:0;min-height:44px;padding:0 4px;font-weight:600;color:var(--act);position:relative;z-index:1}.tkh{width:38px;height:38px;flex:none}
 .todo1{font-weight:700;font-size:18px!important}.lead{font-size:18px;line-height:1.6}.era3{background:var(--sea);color:#fff;padding:8px 14px;font-weight:700}.ww .era3{background:#5b0f3f}
 .is-war{border-color:var(--act)}.is-win h1{color:var(--pos)}.is-fail h1{color:var(--ct)}
@@ -143,9 +147,9 @@ button:disabled{opacity:.42;cursor:default}
 .ctr{width:40px;flex:none;color:var(--ink)}
 /* 地圖 */
 .stage{position:relative;margin:0 -16px 12px;background:light-dark(#17597a,#0a2230)}.stage .mapbox{margin:0;padding:0;background:none;overflow:hidden}.stage .mapbox.pan{overflow:auto;max-height:52dvh}.mapin{width:calc(100% * var(--z));margin:0 auto}.stage .map,.stage .real{max-height:none;width:100%}/* 手機上地圖的高度：留位置給卡片。要點圓點或格子時放大一點 */
-.stage{--mh:clamp(190px,100dvh - 430px,44dvh)}.stage.aim{--mh:clamp(220px,100dvh - 370px,50dvh)}.stage .mapbox .mapin{width:calc(min(100%,var(--mh) * var(--ar)) * var(--z))}.stage.aim .mapin{cursor:crosshair}.mapin{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.stage{--mh:clamp(190px,100dvh - 430px,44dvh)}.stage.war{--mh:clamp(150px,100dvh - 520px,44dvh)}.stage.aim{--mh:clamp(220px,100dvh - 370px,50dvh)}.stage .mapbox .mapin{width:calc(min(100%,var(--mh) * var(--ar)) * var(--z))}.stage.aim .mapin{cursor:crosshair}.mapin{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .mtools{position:absolute;right:8px;top:8px;display:grid;gap:6px;z-index:2}.mtools .zb{width:40px;height:40px;opacity:.92}.mtools .zb:not([data-a=view]){font-size:22px}.mtools .zb[data-a=view]{font-size:12.500px;padding:0;white-space:nowrap}.mtools .zb:disabled{opacity:.45}
-.spot{fill:#fff;stroke:#a31c78;stroke-width:5}.seg{fill:none;stroke:#a31c78;stroke-width:19;stroke-linecap:round}.seg.in{stroke:#fff;stroke-width:9}.ring{fill:none;stroke:#ff9ad3;stroke-width:5}.lit{fill:none;stroke:#fff3b0;stroke-width:7}.mark{fill:none;stroke:#ff9ad3;stroke-width:6;stroke-dasharray:11 6}
+.spot{fill:#fff;stroke:#a31c78;stroke-width:5}.seg{fill:none;stroke:#a31c78;stroke-width:19;stroke-linecap:round}.seg.in{stroke:#fff;stroke-width:9}.seg.hot{stroke:#f6e7c4;stroke-width:28}.seg.hot+.in{stroke:#c11a24;stroke-width:17}.ring{fill:none;stroke:#ff9ad3;stroke-width:5}.lit{fill:none;stroke:#fff3b0;stroke-width:7}.mark{fill:none;stroke:#ff9ad3;stroke-width:6;stroke-dasharray:11 6}
 @media (prefers-reduced-motion:no-preference){.spot{animation:beat 1.1s ease-in-out infinite alternate}@keyframes beat{to{stroke-width:9}}.mark{animation:run 1s linear infinite}@keyframes run{to{stroke-dashoffset:-17}}}
 .mapbox{background:light-dark(#17597a,#0a2230);margin:12px -16px;padding:10px}.map{display:block;width:100%;max-height:78vh}.map g[data-a]{cursor:pointer}.map text{user-select:none;-webkit-user-select:none}
 .brush{display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:4px 16px 10px}.brush button{flex:none;display:grid;justify-items:center;gap:3px;background:none;border:1.5px solid var(--line);border-radius:3px;padding:7px 8px;min-width:58px;font-size:13px;font-weight:600}.brush button[hidden]{display:none}.brush i{width:26px;height:26px;background:var(--c);border-radius:2px;font-style:normal}.brush .tkn{background:#fff;color:#b3261e;border-radius:50%;border:1px solid #13222b;line-height:24px;text-align:center;font-size:17px}.brush .nul{border:1.5px dashed var(--mute)}.brush .on{border-color:var(--act);box-shadow:inset 0 0 0 1px var(--act)}
@@ -227,7 +231,7 @@ dialog{border:0;padding:0 16px 22px;width:min(560px,100vw);max-width:100vw;max-h
 .np2 .np-hi{font-size:max(14px,17px*var(--z));margin-bottom:calc(5px*var(--z))}.np2 .np-l{font-size:min(40px*var(--z),86cqi/var(--a));font-weight:600;letter-spacing:.03em}.np2 .np-v{font-size:min(108px*var(--z),86cqi/var(--b));margin-top:2px}.np2.is-war .np-v,.np2.is-raid .np-v,.np2.is-dback .np-v{padding:2px 0 8px;margin-top:6px}.np2.is-dback .np-v{font-size:min(100px*var(--z),80cqi/var(--b));padding-top:5px;text-align:center}.np2 .np-w{margin-top:calc(12px*var(--z))}.np2 .np-t{margin-top:calc(6px*var(--z))}.np-pen{display:block;width:100%;height:13px;margin-top:-2px}.np-pen path{fill:none;stroke:var(--red);stroke-width:3.400;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .np2 i:nth-child(3n){transform:translateY(.022em) rotate(.7deg)}.np2 i:nth-child(4n+1){transform:translateY(-.028em)}.np2 i:nth-child(5n+2){transform:translateY(.012em) rotate(-.6deg)}
 /* 動畫：np-go 是正在放，拿掉就停在最後的樣子。滑上來 0.7 秒，標題一個字一個字出來，最後蓋章，全部 3 秒以內。--t1 是大字開始的時間，--t2 是大字出完的時間 */
-.np-hold{visibility:hidden}#extra:has(.np-go){overflow:hidden}.np-go{--t1:calc(.8s + min(.75s,.09s*var(--n)));--t2:calc(var(--t1) + .55s)}
+.np-hold{visibility:hidden}.np-go{cursor:pointer}#extra:has(.np-go){overflow:hidden;cursor:pointer}.np-go{--t1:calc(.8s + min(.75s,.09s*var(--n)));--t2:calc(var(--t1) + .55s)}
 .np-go .np-p{animation:np-up .7s cubic-bezier(.17,.84,.32,1) both}.np-go .np-k,.np-go .np-w,.np-go .np-t{animation:np-in .3s var(--t2) both}.np-go .np-k{animation-delay:calc(var(--t2) + .35s)}.np-go .np-s,.np-go .np-wax{animation:np-hit .2s cubic-bezier(.5,0,.8,.6) calc(var(--t2) + .2s) both}.np-go .np-pm{animation:np-hit .2s cubic-bezier(.5,0,.8,.6) .75s both}
 .np-go .np-l i{animation:np-ink .12s calc(.75s + var(--i)*min(.09s,.75s/var(--n))) both}.np-go .np-v i{animation:np-ink .18s calc(var(--t1) + var(--i)*.5s/var(--b)) both}
 .np0.np-go .np-l i,.np0.np-go .np-v i{animation-name:np-pen}.np0.np-go.is-war .np-v,.np0.np-go.is-raid .np-v{animation:np-down .3s var(--t1) both}

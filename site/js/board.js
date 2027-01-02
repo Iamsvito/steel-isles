@@ -218,6 +218,41 @@ function best(s, n, c) {
 const raidPay = (s, n, c, ids) => strike(s, n, c).filter(u => ids.includes(u.i) && !along(s, n, s.men[u.i].c, RAIL).has(c)).length;
 const raidFuel = (s, n, c, ids, air) => (ids.filter(i => s.men[i] && s.men[i].k === 'arm').length + (air || 0)) * fuel(s, n);
 
+/* ---------- 打仗的帶路 ----------
+   從自己的部隊（ids，沒寫就是全部）到 d 的地，最快怎麼走。只給畫面用，不改局面。剛開戰、這回合動過了，都照樣算。
+   k：at 已經在他旁邊、walk 往前走、mob 先打掉中立守軍、pass 要經過別國（by）、block 別國的部隊擋在唯一的路上（by）、sea 隔著海（還要 seg 段航線，e 是下一段）、none 沒有部隊、no 怎麼走都到不了（why：port 要先有海邊的城鎮，ship 船不夠，pir 海盜擋住航線，fl 敵人的艦隊擋住航線）。
+   path 是一路上的格子，第一格是自己的部隊，最後一格是他的地。t 是走到他旁邊還要幾步 */
+function lead(s, n, d, ids) {
+  const g = grid(s), H = g.L.length, us = (ids || all(s, n)).filter(i => s.men[i] && POW[s.men[i].k]); if (!us.length) return { k: 'none' };
+  const pal = i => i === n || s.pacts.some(p => p.k === 'pass' && [p.a, p.b].includes(n) && [p.a, p.b].includes(i)), known = {};
+  /* 這一格歸誰：n 走得進去、d 他的、x 要先打掉、- 不能過、!國家 是那一國的部隊站在那裡（簽了條約也進不去）、其他是擋路的國家 */
+  const ask = c => { if (!g.land(c)) return '-'; if (S.guardAt(s, c)) return S.fenced(s, c, n, { w: s.who && s.who[n] }) ? '-' : 'x'; const h = host(s, c), o0 = S.holder(s, c); if (h && h !== n) return h === d ? o0 && o0 !== n && o0 !== d && !S.enemies(s, n, o0) ? '-' : d : S.enemies(s, n, h) ? 'x' : '!' + h;
+    if (S.holder(s, c) === n || beside(s, n, c)) return n; const l = S.keepers(s, c, n), o = l.find(i => i !== d && !S.enemies(s, n, i) && !pal(i)); return o || (l.includes(d) ? d : n); }, whose = c => known[c] || (known[c] = ask(c));
+  const D = Array(H + g.V.length).fill(1e9), from = [], done = [], mine = e => !!s.way[e] && s.way[e].n === n && s.way[e].k === 'ship', open = e => g.E[e].wet && (mine(e) || !s.way[e]) && afloat(s, n, e); let best = null; us.forEach(i => { D[s.men[i].c] = 0; });
+  const relax = (u, v, c, acts) => { if (D[u] + c < D[v]) { D[v] = D[u] + c; from[v] = { u, acts }; } };
+  /* 走進 j。打守軍算 2 步；經過別國要先談條約，能繞就繞（同一國只要談一次）；要別人的部隊讓開，是最後一招 */
+  const step = (u, j, c, acts, here) => { const w = whose(j); if (w === '-') return; if (w === d) { const v = D[u] + c + (host(s, j) === d ? .5 : 1); if (!best || v < best.v) best = { v, u, acts: [...acts, { c: j }] }; return; }   // 一樣遠的話，先指他的部隊
+    const bar = w[0] === '!'; relax(u, j, c + (w === n ? 1 : w === 'x' ? 2 : bar ? 14 : here === w ? 1 : 6), [...acts, { c: j, t: w === n ? '' : w === 'x' ? 'mob' : bar ? 'block' : 'pass', by: bar ? w.slice(1) : w }]); };
+  const spread = ks => nets(s, n, ks).map(l => new Set(l.flatMap(e => g.E[e].h))), rail = spread(RAIL), ship = spread(['ship']), port = new Set(towns(s, n).map(Number)); ways(s, n, ['ship']).filter(e => afloat(s, n, e)).forEach(e => [g.E[e].a, g.E[e].b].forEach(v => { if (!shut(s, n, v)) port.add(v); }));
+  for (;;) {
+    let u = -1; D.forEach((x, i) => { if (!done[i] && x < 1e9 && (u < 0 || x < D[u])) u = i; }); if (u < 0 || best && D[u] + .5 >= best.v) break; done[u] = 1;
+    if (u < H) {
+      const w0 = from[u] && from[u].acts.slice(-1)[0], here = w0 && (w0.t === 'pass' || w0.t === 'block') ? w0.by : '', go = j => { if (j !== u) step(u, j, 0, [], here); }; g.L[u].nb.forEach(go); rail.forEach(N => { if (N.has(u)) N.forEach(j => { if (whose(j) === n) go(j); }); }); ship.forEach(N => { if (N.has(u)) N.forEach(go); }); ferry(s, n, u).forEach(go);
+      if (S.riverAt(s, u).length) { const r = S.sail(g.m, u, c => whose(c) !== n); [...r.down, ...r.up].forEach(go); }
+      /* 從這裡上船：海邊的邊線，要接著自己的城鎮或航線 */
+      g.side[u].forEach(e => { if (e == null || !open(e)) return; const E = g.E[e]; if (mine(e) || port.has(E.a) || port.has(E.b)) [E.a, E.b].forEach(v => relax(u, H + v, mine(e) ? 0 : 1, mine(e) ? [] : [{ e }])); });
+    } else if (!shut(s, n, u - H)) g.ev[u - H].forEach(e => { if (!open(e)) return; const E = g.E[e], c = mine(e) ? 0 : 1, a = mine(e) ? [] : [{ e }]; relax(u, H + (E.a === u - H ? E.b : E.a), c, a); E.h.forEach(j => { if (g.land(j)) step(u, j, c, a); }); });
+  }
+  /* 過不去的時候，先看看沒有海盜、沒有敵方艦隊的話過不過得去，才知道是誰擋的 */
+  const stuck = why => {
+    const sink = Object.keys(s.men).filter(i => s.men[i].k === 'fl' && S.enemies(s, n, s.men[i].n)), try1 = (y, men) => lead(Object.assign({}, s, { pir: null, men }), n, d, ids).path ? { k: 'no', why: y } : null;
+    return s.pir != null && try1('pir', s.men) || sink.length && try1('fl', Object.fromEntries(Object.entries(s.men).filter(x => !sink.includes(x[0])))) || { k: 'no', why };
+  };
+  if (!best) return stuck('port'); let acts = best.acts, u = best.u; while (from[u]) { acts = [...from[u].acts, ...acts]; u = from[u].u; }
+  const mv = acts.filter(a => a.c != null), sea = acts.filter(a => a.e != null), wall = mv.find(a => a.t === 'block'), by = wall || mv.find(a => a.t === 'pass'); if (sea.length > spare(s, n, 'ship')) return stuck('ship');
+  return { k: wall ? 'block' : by ? 'pass' : sea.length ? 'sea' : mv.length < 2 ? 'at' : mv[0].t === 'mob' ? 'mob' : 'walk', path: [u, ...mv.map(a => a.c)], t: mv.length - 1, seg: sea.length, e: sea.length ? sea[0].e : null, by: by ? by.by : null };
+}
+
 /* 損失：從最弱的開始扣。步兵降一級，新兵師直接拿掉；拿掉 1 支裝甲師抵 2 級，艦隊沉 1 支 */
 function bleed(s, ids, lv) {
   const was = ids.filter(i => s.men[i]).map(i => [i, s.men[i].k]); while (lv > 0) { const l = ids.filter(i => s.men[i]).sort((a, b) => (s.men[a].k === 'arm') - (s.men[b].k === 'arm') || (POW[s.men[a].k] || 1) - (POW[s.men[b].k] || 1) || (a < b ? -1 : 1)); if (!l.length) break;
@@ -378,5 +413,5 @@ HOOK.undo = (s, q) => { gain(s, s.N[q.b.a], q.gas || 0); const d = s.did[q.b.a];
 /* 網站管棋子的局，不用這些舊動作 */
 HOOK.no = ['battle', 'duel', 'trap'];
 S.core.B = HOOK;
-S.bd = { NAME, POW, LAND, MAX, FULL, on, grid, dist, towns, beside, all, inHex, troops, bodies, host, count, ways, fresh, oil, fuel, entry, nets, along, ferry, longest, credit, spare, wayWhy, hexWhy, upTo, spots, toll, why, reach, fare, low, cut, guard, raidWhy, strike, wings, able, guns, garrison, plan, best, raidPay, raidFuel, bombs, booms, war, arrange, tally };
+S.bd = { NAME, POW, LAND, MAX, FULL, on, grid, dist, towns, beside, all, inHex, troops, bodies, host, count, ways, fresh, oil, fuel, entry, nets, along, ferry, longest, credit, spare, wayWhy, hexWhy, upTo, spots, toll, why, reach, fare, low, cut, guard, raidWhy, strike, wings, able, guns, garrison, plan, best, raidPay, raidFuel, lead, bombs, booms, war, arrange, tally };
 })(typeof window !== 'undefined' ? window : globalThis);

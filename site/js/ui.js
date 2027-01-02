@@ -1,17 +1,19 @@
 /* 鋼鐵列島：首頁、開新局、規則書、房間，還有把每一頁畫出來。遊戲畫面在 play.js 和 pages.js。 */
 (function () {
 'use strict';
-const K = window.SIL.kit, { S, St, $, wide, seed, sg, map, newBt, U, flag, who, btn, CN, cost, stepper, fold, closeX, lock, names, toast, A, act, topNow, esc, mine, nm, view, mapBox, rivers, readout, shop, picker, mount, thOf, preOf, THEATRES, make, natOf, dry, SITE, rooms } = K;
+const K = window.SIL.kit, { S, St, VER, $, wide, seed, sg, map, newBt, U, flag, who, btn, CN, cost, stepper, fold, closeX, lock, names, toast, A, act, topNow, esc, mine, nm, view, mapBox, rivers, readout, shop, picker, mount, thOf, preOf, THEATRES, make, natOf, dry, SITE, rooms } = K;
 const { NATS, AGES, LENS, TRAITS, TRACKS, TERRAIN, TAC_A, TAC_D, TAC, RESULTS, COSTS, PRESETS } = S;
 
 /* ---------- 頁首：年份，和每一國有多少錢 ---------- */
 const yearMark = y => { const a = String(y); return `<div class="yr num" aria-label="${y} 年"><small>${a.slice(0, 2)}</small>${a.slice(2)}</div>`; };
-/* 同一間房裡有人的網頁還是舊的，規則會對不起來 */
+/* 同一間房裡有人的網頁還是舊的，規則會對不起來：一台打仗、一台和平。
+   這台比較舊，就趁沒在忙的時候自己重新整理一次；還是舊的，就留著按鈕請人按 */
+const renew = () => { const v = St.net && St.net.stale(); if (!v || !v.me || U.sheet || U.mode || document.hidden || document.querySelector('dialog[open]')) return; try { if (sessionStorage.getItem('sil.renew') === VER) return; sessionStorage.setItem('sil.renew', VER); } catch (e) { return; } location.reload(); };
 const stale = () => { const v = St.net && St.net.stale(); return !v ? '' : v.me ? `<p class="link">網站更新了。${btn('reload', null, '重新整理', 'tx in')}</p>` : v.old ? '<p class="link">有人的網頁還是舊的。請大家都重新整理一次。</p>' : ''; };
 function head(s) {
   const V = s.cfg.v3, M = V ? mine() : [], now = s.step === 'C' ? S.seat(s) : null, n = St.net && St.net.on() ? St.net.peers.size + 1 : 0, link = St.room ? n ? `${n} 台連線` : '連線中…' : rooms() ? '' : { wait: '連線中斷' }[St.link] || '';
   return `<div class="bar">${yearMark(s.year)}<div class="ttl"><b>第 ${s.round} 回合</b><span>共 ${s.last} 回合，${AGES[s.age].n}</span></div><div class="tools">${link ? btn('sheet', rooms() ? 'room' : 'menu', link, 'tl ln') : ''}${btn('page', 'rules', '規則', 'tl')}${btn('sheet', 'menu', '選單', 'tl')}</div></div>
-  <div class="nts" style="--n:${s.order.length}">${map(s.order, i => { const x = s.N[i]; return `<button class="nt${i === now ? ' on' : ''}${M.length && M.length < s.order.length && M.includes(i) ? ' you' : ''}" data-a="nation" data-v="${i}" style="--c:${S.NC[i]}" aria-label="${nm(s, i)}${V ? `，錢 ${x.gold} 英鎊` : ''}，${S.vp(s, x).v} 分${s.out && s.out[i] ? '，現在不在' : ''}"><span class="nn"><i class="flag${'white orange'.includes(i) ? ' dk' : ''}" style="--c:${S.NC[i]}"></i>${nm(s, i)}</span>${V ? `<b class="num">£${x.gold}</b>` : ''}<small>${S.vp(s, x, s.over).v} 分${s.out && s.out[i] ? '，不在' : ''}</small></button>`; })}</div>${stale()}${lock() ? '<p class="link">你目前只能看。要一起玩，請開局的人在分享選單用 email 把你加成編輯者。</p>' : ''}`;
+  <div class="nts" style="--n:${s.order.length}">${map(s.order, i => { const x = s.N[i]; return `<button class="nt${i === now ? ' on' : ''}${M.length && M.length < s.order.length && M.includes(i) ? ' you' : ''}" data-a="nation" data-v="${i}" style="--c:${S.NC[i]}" aria-label="${nm(s, i)}${V ? `，錢 ${x.gold} 英鎊` : ''}，${S.vp(s, x).v} 分${V && S.warsOf(s, i).length ? '，正在打仗' : ''}${s.out && s.out[i] ? '，現在不在' : ''}"><span class="nn"><i class="flag${'white orange'.includes(i) ? ' dk' : ''}" style="--c:${S.NC[i]}"></i>${nm(s, i)}</span>${V && S.warsOf(s, i).length ? '<i class="wr" aria-hidden="true">戰</i>' : ''}${V ? `<b class="num">£${x.gold}</b>` : ''}<small>${S.vp(s, x, s.over).v} 分${s.out && s.out[i] ? '，不在' : ''}</small></button>`; })}</div>${stale()}${lock() ? '<p class="link">你目前只能看。要一起玩，請開局的人在分享選單用 email 把你加成編輯者。</p>' : ''}`;
 }
 const TABS = [['map', '地圖'], ['mkt', '市場'], ['nat', '國家'], ['world', '世界']];
 const TI = { map: '<path d="M12 3l7.500 4.300v9.400L12 21l-7.500-4.300V7.300Z"/><path d="M12 8v8M8 10l8 4M16 10l-8 4"/>', mkt: '<path d="M4 20V10M10 20V5M16 20v-8M21 20H2"/>', nat: '<path d="M3 20h18M5 20v-9M10 20v-9M14 20v-9M19 20v-9M3 10l9-6 9 6Z"/>', world: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c6 6 6 12 0 18M12 3c-6 6-6 12 0 18"/>' };
@@ -227,7 +229,7 @@ function seats(why) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) seats(); });
 const boot = d => { if (d && d.u) { ['tab', 'page', 'nat', 'setup', 'bt', 'ws', 'cart', 'view', 'zoom'].forEach(k => { if (d.u[k] !== undefined) U[k] = d.u[k]; }); if (!['map', 'mkt', 'nat', 'world'].includes(U.tab)) U.tab = 'map'; if (U.setup && U.setup.i == null) U.setup = null; } setInterval(() => { const s = St.state; if (St.wait || St.net && !St.net.on() || s && s.cfg.v3 && !s.over && (U.sheet && U.sheet.k === 'who' && (s.want || []).some(q => q.w === St.id) || !St.net && St.db && s.order.some(i => K.far(s, i)))) paint(); }, 4000);
-  St.start(why => { if (why === 'open') told = null; opened(why); seats(why); lonely(); if (why === 'remote') news(); else if (St.state && heard.g === St.gid) heard.n = St.state.log.length; else news(); paint(); }); opened(); paint(); };
+  St.start(why => { if (why === 'open') told = null; opened(why); seats(why); lonely(); if (why === 'remote') news(); else if (St.state && heard.g === St.gid) heard.n = St.state.log.length; else news(); paint(); if (why === 'link') renew(); }); opened(); paint(); };
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ u: { tab: U.tab, page: U.page, nat: U.nat, setup: U.setup, bt: U.bt, ws: U.ws, cart: U.cart, view: U.view, zoom: U.zoom } }));
 if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
