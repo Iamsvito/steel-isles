@@ -29,8 +29,12 @@ function asked(s) {
   for (const w of s.wars) { if (w.id === 'ww') continue; const out = k => w[k].every(i => w.ws[i] <= 0), k = out('a') && !out('d') ? 'a' : out('d') && !out('a') ? 'd' : null; if (k && M.includes(S.lead(s, w[k]))) return { k: 'lose', n: S.lead(s, w[k]), w, id: 'l' + w.id }; }
   return null;
 }
-/* 剛剛打完的結果，看過才收起來。宣戰的結果是號外，在最下面 */
-function noted(s) { const M = mine(), b = s.bat; return b && U.seen.bat !== b.no && (M.includes(b.b.a) || M.includes(b.b.d)) ? { k: 'bat', id: b.no } : null; }
+/* 剛剛打完的結果，看過才收起來，從舊的開始一場一場看。認的是哪個動作打的，不是第幾場（每回合會從 1 重數）。宣戰的結果是號外，在最下面 */
+function noted(s) { if (s.over || !s.cfg.v3) return null; const M = mine(), x = (s.bats || []).find(b => !(U.seen.bat >= b.id) && (M.includes(b.b.a) || M.includes(b.b.d))); return x ? { k: 'bat', id: x.id, x } : null; }
+/* 打開一局：看過哪一場的結果，照這台裝置記得的。不記得（換了裝置，或 4.3.1 以前記的是第幾場），這一輪最後打的那一場再給他看一次，更早的就算看過 */
+function remember(s) { const q = St.LS.get('seen') || U.seen, l = s.bats || [], z = l[l.length - 1], up = z && z.id > s.since ? l[l.length - 2] : z; if (q.g === St.gid && typeof q.bat === 'string') U.seen = q; else St.LS.set('seen', U.seen = { g: St.gid, bat: up ? up.id : '' }); }
+/* 這一步的代號：復原再走到同一步，就是新的一步，擲骰和時局要重新給他看 */
+const step = s => S.at(s) + (s.since || '');
 /* 開始以前要做的事，一件一件來 */
 function prep(s) {
   const M = mine(), L = []; if (S.verts(s)) { L.push({ k: 'lay', done: acked('S:lay') }); M.forEach(i => L.push({ k: 'put', n: i, done: acked('S:put' + i) })); }
@@ -39,7 +43,7 @@ function prep(s) {
 const robber = S.robber;
 /* 現在這台裝置代表哪一國 */
 function me(s) {
-  const M = mine(); if (!M.length) return null; const q = asked(s); if (q) return q.n;
+  const M = mine(); if (!M.length) return null; const r = noted(s); if (r) return M.includes(r.x.b.a) ? r.x.b.a : r.x.b.d; const q = asked(s); if (q) return q.n;
   if (s.step === 'C' && M.includes(S.seat(s))) return S.seat(s);
   if (s.step === 'S') { const t = prep(s).find(x => !x.done); if (t && t.n) return t.n; }
   if (s.step === 'B') { const t = M.find(i => !s.ok[i]); if (t) return t; }
@@ -97,7 +101,7 @@ const C = {
 
   /* ---- 一、時局 ---- */
   A(s) {
-    const M = mine(), at = S.at(s), e = by(EVENTS, s.ev.id), f = e.fx, first = s.round === 1 || S.ageOf(s.cfg.len, s.round - 1) !== s.age;
+    const M = mine(), at = step(s), e = by(EVENTS, s.ev.id), f = e.fx, first = s.round === 1 || S.ageOf(s.cfg.len, s.round - 1) !== s.age;
     if (!acked(at + 'news')) {
       const got = Object.entries(s.ev.got || {}), n = me(s); let x = '';
       if (got.length) x += `<p class="ok">網站算好了：${got.map(([i, v]) => `${nm(s, i)} ${v > 0 ? '+' : '−'}£${Math.abs(v)}`).join('，')}。</p>`; else if (['gold', 'rhine'].includes(s.ev.id) && S.verts(s)) x += '<p class="hint">這次沒有國家拿到。</p>';
@@ -201,11 +205,11 @@ const P = {
 };
 /* ---- 結果 ---- */
 function note(s, q) {
-  if (s.bat.pc) return K.field.result(s, s.bat); const x = s.bat, b = x.b, R = by(RESULTS, x.res), walk = x.res === 'walk', win = walk || ['crush', 'break', 'costly'].includes(x.res), sum = r => r[0] + r[1], sea = b.ter === 'sea', M = mine(), pl = S.where(s, b.at), V = S.verts(s), my = M.includes(b.a), A1 = walk ? 0 : x.a + sum(x.ra) + x.tac, D1 = walk ? 0 : x.d + sum(x.rd);
+  const x = q.x; if (x.pc) return K.field.result(s, x); const b = x.b, R = by(RESULTS, x.res), walk = x.res === 'walk', win = walk || ['crush', 'break', 'costly'].includes(x.res), sum = r => r[0] + r[1], sea = b.ter === 'sea', M = mine(), pl = S.where(s, b.at), V = S.verts(s), my = M.includes(b.a), A1 = walk ? 0 : x.a + sum(x.ra) + x.tac, D1 = walk ? 0 : x.d + sum(x.rd);
   const near = win && my && V && b.at != null ? V.filter(v => v.c.includes(b.at) && s.sites[v.i] && !s.sites[v.i].o && s.sites[v.i].n !== b.a && S.enemies(s, b.a, s.sites[v.i].n)).map(v => v.i) : [], can = near.filter(v => { const g = S.siege(s, v, b.a); return g.has >= g.need; });
   const grab = map(can, v => big('take', v, `攻下${nm(s, s.sites[v].n)}的${kind(s.sites[v])}`, '旁邊的地佔夠了', 'war')) + (near.length && !can.length ? '<p class="hint">再多佔旁邊一格，就能攻下這裡的城鎮。</p>' : '');
   if (walk) return { n: b.a, k: 'win', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: `${esc(pl) || '那裡'}沒有人守！`, b: `<p class="todo1">${sea ? '' : `${nm(s, b.a)}的部隊直接走進去，插上旗子。`}</p>${grab}`, go: ['seen', 'bat', '知道了'] };
-  return { n: b.a, k: win ? 'win' : 'fail', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: win ? `${nm(s, b.a)}${pl ? `打下${esc(pl)}` : '打贏了'}！` : `${nm(s, b.a)}沒打下來`, b: `<div class="duel num"><div><small>${nm(s, b.a)}</small><b>${A1}</b></div><span>比</span><div><small>${nm(s, b.d)}</small><b>${D1}</b></div></div><p class="todo1">${sea ? `攻方沉 ${x.la} 支，守方沉 ${x.ld} 支。${win ? '守方退到旁邊的海格。' : ''}` : R.t + (b.A.nuke ? '把這一格的數字片翻面，永遠不再產出。' : '')}</p>${grab}${fold('how', '怎麼算的', `<p>${nm(s, b.a)}：戰力 ${x.a}，骰子 ${sum(x.ra)}${x.tac ? `，戰術 ${x.tac > 0 ? '+' : '−'}${Math.abs(x.tac)}` : ''}。</p><p>${nm(s, b.d)}：戰力 ${x.d}，骰子 ${sum(x.rd)}。</p>${sea ? '' : `<p>${TAC_A[x.ta].n}對${TAC_D[x.td].n}。</p>`}${win && my && !x.trap && x.left ? btn('trap', x.no, `守方沒地方退，全部消滅${far(s, b.d) ? '（要他說對）' : ''}`, 'bt sm') : ''}`)}`, go: ['seen', 'bat', '知道了'] };
+  return { n: b.a, k: win ? 'win' : 'fail', tag: `${nm(s, b.a)}進攻${nm(s, b.d)}`, h: win ? `${nm(s, b.a)}${pl ? `打下${esc(pl)}` : '打贏了'}！` : `${nm(s, b.a)}沒打下來`, b: `<div class="duel num"><div><small>${nm(s, b.a)}</small><b>${A1}</b></div><span>比</span><div><small>${nm(s, b.d)}</small><b>${D1}</b></div></div><p class="todo1">${sea ? `攻方沉 ${x.la} 支，守方沉 ${x.ld} 支。${win ? '守方退到旁邊的海格。' : ''}` : R.t + (b.A.nuke ? '把這一格的數字片翻面，永遠不再產出。' : '')}</p>${grab}${fold('how', '怎麼算的', `<p>${nm(s, b.a)}：戰力 ${x.a}，骰子 ${sum(x.ra)}${x.tac ? `，戰術 ${x.tac > 0 ? '+' : '−'}${Math.abs(x.tac)}` : ''}。</p><p>${nm(s, b.d)}：戰力 ${x.d}，骰子 ${sum(x.rd)}。</p>${sea ? '' : `<p>${TAC_A[x.ta].n}對${TAC_D[x.td].n}。</p>`}${win && my && !x.trap && x.left && x === s.bat ? btn('trap', x.no, `守方沒地方退，全部消滅${far(s, b.d) ? '（要他說對）' : ''}`, 'bt sm') : ''}`)}`, go: ['seen', 'bat', '知道了'] };
 }
 
 /* ---- 在地圖上做一件事 ---- */
@@ -247,10 +251,10 @@ function siteCard(s, v) {
   return { n: null, k: 'sel', back: 1, tag: `${esc(S.spot(s, v))}旁邊`, h: `${nm(s, c.n)}的${kind(c)}`, b: `<p>${c.o ? `被${nm(s, c.o)}佔著。` : ''}${num.length ? `擲到 ${num.join('、')} 會產出。` : '旁邊沒有會產出的格子。'}</p><div class="bigs">${b.join('')}</div>${tip.length ? `<p class="hint">${tip.join('')}</p>` : ''}${P1 && !c.o ? fold('oops', '放錯地方了？', `<p class="hint">收回來以後，可以再放到別的地方。</p>${btn('pullv', v, '收回', 'bt sm')}`) : ''}`, at: { x: V[v].x, y: V[v].y } };
 }
 
-/* 現在這張卡。順序：有人等你回答、剛揭曉的結果、正在地圖上做的事、點到的地方、這一步該做的事 */
+/* 現在這張卡。順序：剛打完的結果、有人等你回答、正在地圖上做的事、點到的地方、這一步該做的事。結果先看，才不會被下一場或「撐不下去了」蓋掉 */
 function card(s) {
-  const q = asked(s); if (q) { if (q.hide && shared() && U.hand !== q.id) return pass(s, q.n, q.id, q.k === 'defend' ? s.duel.pc ? '有人打過來，要選怎麼擋' : '有人打過來，要說那裡有誰、怎麼擋' : '有人送來最後通牒，要祕密決定'); return P[q.k](s, q); }
   const r = noted(s); if (r) return note(s, r);
+  const q = asked(s); if (q) { if (q.hide && shared() && U.hand !== q.id) return pass(s, q.n, q.id, q.k === 'defend' ? s.duel.pc ? '有人打過來，要選怎麼擋' : '有人打過來，要說那裡有誰、怎麼擋' : '有人送來最後通牒，要祕密決定'); return P[q.k](s, q); }
   const c = U.mode && mode(s) || U.sel && picked(s); if (c) return c;
   if (s.duel && mine().includes(s.duel.b.a)) return { n: s.duel.b.a, k: 'war', tag: '進攻', h: `等${nm(s, s.duel.b.d)}選怎麼擋`, b: `<p>${K.away(s, s.duel.b.d) ? '他的裝置不在線上，叫他一聲。' : s.duel.pc ? '他選好怎麼擋，就自動擲骰。' : '他會說那裡有誰，再選怎麼擋。選好就自動擲骰。'}</p>`, wait: 1, alt: ['unduel', null, '不打了，收回'] };
   if (!mine().length && s.step !== 'Z') return watching(s);
@@ -271,13 +275,13 @@ function goBar(s, c) {
 /* ---------- 號外 ----------
    長什麼樣子在 press.js。這裡管什麼時候出現：宣戰有結果就蓋在最上面，按「知道了」才收起來。
    看過哪幾張（ok）、哪幾張的動畫播過了（run），一局一局記在這台裝置上，重新整理不會重播 */
-const mark1 = x => [x.id, x.k, x.a, x.d, x.g].join('.');
+const mark0 = x => [x.id, x.k, x.a, x.d, x.g].join('.'), mark1 = x => mark0(x) + '.' + x.by;   // 4.3.1 以前只記 mark0，那些也算看過
 const diary = () => { if (!U.diary || U.diary.gid !== St.gid) { const o = (St.LS.get('press') || {})[St.gid] || {}; U.diary = { gid: St.gid, ok: o.ok || null, run: o.run || [] }; } return U.diary; };
 const jot = () => { const p = diary(), all = St.LS.get('press') || {}; delete all[p.gid]; all[p.gid] = { ok: p.ok, run: p.run.slice(-24) }; Object.keys(all).slice(0, -12).forEach(k => { delete all[k]; }); St.LS.set('press', all); };
 /* 第一次在這台裝置打開這一局：以前的號外都當作看過了 */
 const caught = s => { const p = diary(); if (!p.ok) { p.ok = (s.press || []).map(mark1); jot(); } };
 /* 還沒看的。離開太久就只補最近三張 */
-const fresh = s => { const ok = s && mine().length && diary().ok; return ok ? (s.press || []).filter(x => !ok.includes(mark1(x))).slice(-3) : []; };
+const fresh = s => { const ok = s && mine().length && diary().ok; return ok ? (s.press || []).filter(x => !ok.includes(mark1(x)) && !ok.includes(mark0(x))).slice(-3) : []; };
 function story(s, x) {
   const A = one(s, x.a[0]), D = one(s, x.d[0]), g = (x.k === 'dback' ? x.g.slice(0, 1) : x.g).map(i => by(GOALS, i)), o = g[0] && g[0].o;   // 對方答應，只拿得到第一個要求
   return { k: x.k, age: x.age, y: x.y, A, D, a: x.a.slice(1).map(i => one(s, i)), d: x.d.slice(1).map(i => one(s, i)), want: g.map(i => i.q).join('，還要'), due: o ? [o.replace(/\{a\}/g, A.n).replace(/\{d\}/g, D.n)] : x.due };
@@ -332,7 +336,7 @@ function tap(x, y) {
   const s = St.state, c = K.now, V = s && S.verts(s); if (!V || !c || s.over) return; const L = S.mapOf.L, d2 = (a, b) => (a.x - x) ** 2 + ((a.y - y) * .866) ** 2, near = l => l.reduce((a, b) => !a || d2(b) < d2(a) ? b : a, null);
   if (c.dots) { const v = near(c.dots); if (!v || d2(v) > .42) return toast(c.dots[0].x1 != null ? '點亮起來的邊線。' : '點白色圓點的地方。'); if (c.give) return act('given', { g: c.give, v: v.i }); return c.on ? A[c.on](v) : A.dot(v.i, c); }
   const h = near(L); if (!h || d2(h) > .45) return; if (c.mark || c.mv) { if (!(c.mark && c.mark[h.k]) && !(c.mv && c.mv[h.k])) return toast(c.no ? c.no(h.k) : c.miss); return A[c.hit](h.k); }
-  if (!c.back && (asked(s) || noted(s))) return toast('先回答這一題，再看地圖。');
+  if (!c.back && noted(s)) return toast('先按「知道了」，再看地圖。'); if (!c.back && asked(s)) return toast('先回答這一題，再看地圖。');
   const v = near(V.filter(q => s.sites[q.i])); U.sel = v && d2(v) < .07 ? { v: v.i } : U.sel && U.sel.h === h.k ? null : { h: h.k }; U.tab = 'map'; K.paint(); K.show();
 }
 document.addEventListener('click', e => {
@@ -345,12 +349,12 @@ document.addEventListener('click', e => {
 const go = d => { const s = St.state; act('ok', { at: S.at(s), n: d, seed: seed() }); K.paint(); topNow(); };
 const undress = () => { U.mode = null; U.sel = null; U.swap = 0; };
 Object.assign(A, {
-  ack(v) { const s = St.state; ack(v); undress(); if (s.step === 'A' && acked(S.at(s) + 'haul') && !(robber(s) && mine().includes(robber(s)))) return go(mine()); K.paint(); topNow('left'); },
+  ack(v) { const s = St.state; ack(v); undress(); if (s.step === 'A' && acked(step(s) + 'haul') && !(robber(s) && mine().includes(robber(s)))) return go(mine()); K.paint(); topNow('left'); },
   ok() { undress(); go(mine()); }, okn(v) { undress(); go([v]); },
   next() { const s = St.state; undress(); U.cart = {}; act('next', { at: S.at(s), seed: seed() }); K.paint(); topNow('left'); },
   skip() { const s = St.state; U.sheet = { k: 'skip' }; K.paint(); }, skipx() { const s = St.state; U.sheet = null; act('out', { at: S.at(s), n: late(s).filter(i => K.away(s, i)), seed: seed() }); K.paint(); },
-  undo() { const a = lock() ? '你目前只能看。' : St.undo(); undress(); toast(typeof a === 'string' ? a : '已退回一步。'); K.paint(); },
-  hand(v) { U.hand = v; K.paint(); }, later(v) { ack(v); K.paint(); }, back() { undress(); K.paint(); }, seen() { const s = St.state; U.seen.bat = s.bat && s.bat.no; St.LS.set('seen', { g: St.gid, bat: U.seen.bat }); K.paint(); },
+  undo() { const a = lock() ? '你目前只能看。' : St.undo(); undress(); if (typeof a !== 'string') U.hand = U.da = U.df = null; toast(typeof a === 'string' ? a : '已退回一步。'); K.paint(); },
+  hand(v) { U.hand = v; K.paint(); }, later(v) { ack(v); K.paint(); }, back() { undress(); K.paint(); }, seen() { const r = noted(St.state); if (r) { U.seen = { g: St.gid, bat: r.id }; St.LS.set('seen', U.seen); } K.paint(); },
   /* 號外看過了：這一張，和比它早的，都不再出現 */
   knew() { const s = St.state, p = diary(), x = (s.press || []).find(y => St.gid + mark1(y) === shown); if (x) { p.ok = s.press.slice(0, s.press.indexOf(x) + 1).map(mark1); jot(); } K.paint(); },
   /* 放城鎮 */
@@ -363,7 +367,7 @@ Object.assign(A, {
   rob(k) { act('rob', { c: k }); toast(`強盜到了${S.where(St.state, k)}。`); const s = St.state; if (s.step === 'A') go(mine()); },
   flag(v) { const [k, off] = v.split(','); act('flag', { c: +k, n: me(St.state), off: !!off }); K.paint(); }, pickv(v) { U.sel = { v: +v }; K.paint(); },
   /* 時局 */
-  bid(v, d) { U.bid = S.clamp((U.bid || 1) + d, 1, 30); K.paint(); }, evwin(v) { act('evwin', { n: v, v: U.bid || 1 }); U.bid = 1; }, evfail(v) { act('evfail', { n: v }); }, free(v) { ack(S.at(St.state) + 'free' + v); act('cnt', { n: v, k: 'army', v: St.state.N[v].army + 1 }); },
+  bid(v, d) { U.bid = S.clamp((U.bid || 1) + d, 1, 30); K.paint(); }, evwin(v) { act('evwin', { n: v, v: U.bid || 1 }); U.bid = 1; }, evfail(v) { act('evfail', { n: v }); }, free(v) { ack(step(St.state) + 'free' + v); act('cnt', { n: v, k: 'army', v: St.state.N[v].army + 1 }); },
   amb(v) { const s = St.state; act('amb', { n: me(s), i: +v }); U.hand = null; K.paint(); },
   swap(v) { U.swap = 1; K.paint(); }, rush(v) { act('rush', { n: v }); }, fc(v) { U.sheet = null; U.swap = 0; act('focus', { n: me(St.state), f: v }); toast(`開始推動「${by(FOCUS, v).n}」。`); K.paint(); },
   /* 行動 */
@@ -377,7 +381,11 @@ Object.assign(A, {
   /* 會動到別人的事：送出去問他 */
   query(k, a, b, x) { act('ask', { k, a, b, x }); toast(`問${S.nm(St.state, b)}了，等他回答。`); K.paint(); },
   /* 回答 */
-  defend(v) { const q = St.state.duel, f = U.df && q && U.df.id === q.id ? U.df : null; U.hand = null; U.df = null; act('defend', f ? Object.assign({ td: +v, D: f.D }, q.hand ? { rd: [f.hd, 0] } : {}) : { td: +v }); K.paint(); topNow('left'); },
+  defend(v) {
+    /* 棋子在地圖上的局：要派的空軍、他自己擲的點數，都要一起送出去 */
+    const s = St.state, q = s.duel, f = q && (q.pc ? U.da : U.df), d = { td: +v }; if (f && f.id === q.id) { if (!q.pc) d.D = f.D; else if (f.air) d.air = f.air; if (q.hand) d.rd = [f.hd, 0]; }
+    U.hand = U.da = U.df = null; act('defend', d); if (!lock() && q && !St.state.duel && St.state.bats.length === s.bats.length) toast('局面變了，這一仗沒有打成。'); K.paint(); topNow('left');
+  },
   dfn(v) { if (v === 'none') U.df.D = {}; if (v === 'go' || v === 'none') return A.defend(0); U.df.p = +v; K.paint(); topNow('left'); }, dhd(v, d) { U.df.hd = S.clamp(U.df.hd + d, 2, 12); K.paint(); }, du(v, d) { const o = U.df.D, k = v.split('.')[1]; o[k] = S.clamp((o[k] || 0) + d, 0, 6); K.paint(); }, dtg(v) { const o = U.df.D, k = v.split('.')[1]; o[k] = !o[k]; K.paint(); },
   allow(v) { const [q, y] = v.split(','); act('allow', { id: q, v: y ? 1 : 0 }); if (St.net) St.net.hi(1); if (!mine().length) U.sheet = { k: 'who' }; K.paint(); }, unduel() { const q = St.state.duel; act('unduel', {}); toast(`收回了，沒有打。${q && q.pay ? `${q.pay} 張小麥拿回來。` : ''}`); K.paint(); },
   pick(v) { const [w, k] = v.split(','); U.hand = null; act('pick', { w, v: k, seed: seed() }); K.paint(); topNow('left'); }, ctr(v) { act('counter', { g: v }); }, side(v) { const [n, k] = v.split(','); act('side', { n, v: k, seed: seed() }); K.paint(); }, unplay() { act('unplay', { seed: seed() }); K.paint(); },
@@ -385,5 +393,5 @@ Object.assign(A, {
   nat(v) { U.nat = v; U.cart = {}; K.paint(); },
   zoom2(v) { const b = $('#mbox'), i = b && b.firstElementChild, x = i ? (b.scrollLeft + b.clientWidth / 2) / i.clientWidth : .5, y = i ? (b.scrollTop + b.clientHeight / 2) / i.clientHeight : .5; U.zoom = S.clamp(Math.round((U.zoom + (+v) * .7) * 10) / 10, 1, 3.1); K.paint(); const c = $('#mbox'); if (c) { const j = c.firstElementChild; c.scrollLeft = x * j.clientWidth - c.clientWidth / 2; c.scrollTop = y * j.clientHeight - c.clientHeight / 2; } },
 });
-Object.assign(K, { mine, shared, alone, asked, noted, fresh, caught, extra, unfold, ink, story, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, spotOf, far, undress, talkRow, robber, late });
+Object.assign(K, { mine, shared, alone, asked, noted, remember, step, fresh, caught, extra, unfold, ink, story, me, turn, warWhy, card, cardHTML, goBar, stage, over, targets, spots, big, kind, nm, spotOf, far, undress, talkRow, robber, late });
 })();

@@ -136,20 +136,20 @@ function paint() {
   const s = St.state, b = document.body, page = U.page, game = s && !page, old = s && !s.cfg.v3 && !s.over;
   if (!s && !heroMap) heroMap = S.mapSVG(S.gen('r-ea', 4, 5), { pad: 0, nats: NATS.map(n => n.id) });
   b.className = (game ? 'game' : 'front') + (page === 'rules' ? ' ruling' : '') + (s && s.ww && !s.over ? ' ww' : '') + (wide.matches ? ' wide' : '');
-  let bar = '';
+  let bar = '', up = 0;
   if (page === 'rules') { put('top', ''); put('left', rules()); put('right', ''); }
   else if (page === 'pick') { put('top', ''); put('left', `<div class="in">${picker()}</div>`); put('right', ''); }
   else if (page === 'shop') { put('top', ''); put('left', `<div class="in">${s ? '' : `<div class="rtop">${btn('home', null, '回首頁', 'tl')}</div>`}${shop(s)}</div>`); put('right', ''); }
   else if (!s) { put('top', ''); put('left', St.wait ? waiting() : U.setup ? setup() : home()); put('right', ''); if (!St.wait && U.setup) bar = setBar(); }
   else {
-    /* 有人在等這台裝置回答：跳回那一張卡 */
-    const q = K.asked(s), id = q ? q.id + q.n : ''; if (id !== asking) { asking = id; if (id) { U.tab = 'map'; U.sheet = null; K.undress(); } }
+    /* 有結果要看、有人在等這台裝置回答：跳回那一張卡，從最上面看起 */
+    const r = old ? null : K.noted(s), q = r || K.asked(s), id = q ? q.id + (q.n || '') : ''; if (id !== asking) { asking = id; if (id) { U.tab = 'map'; U.sheet = null; K.undress(); up = 1; } }
     const c = K.now = old ? { k: 'old', h: '這局是舊版開的', b: '<p>換成新版，就能繼續玩。原來的進度都會留著。</p>' } : K.card(s), P = old ? null : K.PAGE[U.tab], stage = K.stage(s, c), card = K.cardHTML(s, c), onMap = c.dots || c.mark || c.mv || ['sel', 'mode', 'old'].includes(c.k) || s.step === 'C' && !['war', 'pass', 'win', 'fail'].includes(c.k); /* 手機上，要點地圖的時候地圖在上面，其他時候先看卡片 */
     put('top', head(s));
     if (wide.matches) { put('left', card); put('right', P ? P(s) : stage || (old ? '' : K.PAGE.world(s))); } else { put('left', P ? P(s) : onMap ? stage + card : card + stage); put('right', ''); }
     if (old) bar = btn('home', null, '回首頁', 'tx') + btn('sheet', 'up3', '用新版繼續玩', 'go'); else if (!P || wide.matches) bar = K.goBar(s, c);
   }
-  put('go', bar); put('nav', game && !old ? nav(s) : '');
+  put('go', bar); put('nav', game && !old ? nav(s) : ''); if (up) topNow('left');
   const d = $('#sheet'), h = sheet(s); if (h) { put('sheet', h); if (!d.open) d.showModal(); } else if (d.open) d.close();
   /* 號外蓋在最上面；守方的信打開時放一次動畫 */
   const play = game && !old; K.extra(play ? s : null); if (play) { K.unfold(); if (s.play || !s.over && s.round > S.grace(s)) K.ink(s, s.age); }
@@ -212,7 +212,7 @@ function news() {
 /* 打開一局時問一次：舊戰局要不要換新版、這台玩哪一國。雲端的局晚一點才到，到了再問 */
 let greeted = null;
 function opened(why) {
-  const s = St.state; if (why === 'open') greeted = null; if (!s || greeted === St.gid) return; greeted = St.gid; const q = St.LS.get('seen'); U.seen = { bat: q && q.g === St.gid ? q.bat : s.bat && s.bat.no }; if (!q || q.g !== St.gid) St.LS.set('seen', { g: St.gid, bat: U.seen.bat }); K.caught(s); if (s.over || lock()) return;
+  const s = St.state; if (why === 'open') greeted = null; if (!s || greeted === St.gid) return; greeted = St.gid; K.remember(s); K.caught(s); if (s.over || lock()) return;
   if (!s.cfg.v3) { U.sheet = { k: 'up3' }; return; } if (s.cfg.v3 < 2 || !s.cfg.mv) act('v3', { v3: 2, mv: 1 });
   if (!mine().length && St.LS.get('watch') !== St.gid) U.sheet = { k: 'who' };
   else if (mine().length && S.verts(s) && !s.cfg.pc && !U.sheet && St.LS.get('no4') !== St.gid && !mine().some(i => { const o = S.loose(s, i); return o.town + o.city; })) U.sheet = { k: 'up4' };   // 城鎮都放好了才問，部隊才知道要站在哪裡

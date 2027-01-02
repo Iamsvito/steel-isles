@@ -393,7 +393,7 @@ const H = {
     const s = { v: 1, id: d.id, name: d.name, cfg: Object.assign({ len: L, rolls: d.rolls || len.rolls, amb: d.amb !== false, nuke: d.nuke !== false }, d.riv ? { riv: 1 } : {}, d.mv ? { mv: 1 } : {}),
       order: d.nats.map(n => n.id), N: {}, round: 1, step: 'S', turn: 0, age: ageOf(L, 1), year: len.y[0], last: len.y.length,
       mk: {}, tens: len.t0, ev: null, evq: [0, 1, 2].map(i => shuffle(EVENTS.filter(e => e.age === i && (!e.riv || d.riv)).map(e => e.id), r)), dq: [], dice: [],
-      own: {}, gone: {}, play: null, wars: [], pacts: [], occ: [], trib: [], bat: null, due: [], ww: null, over: false, led: null, log: [],
+      own: {}, gone: {}, play: null, wars: [], pacts: [], occ: [], trib: [], bat: null, bats: [], due: [], ww: null, over: false, led: null, log: [],
       title: { rail: null, army: null, sea: null }, metro: { t: null, p: null, s: null }, map: d.map || null, rmod: {}, medals: [] };
     GOODS.forEach(g => { s.mk[g.id] = { b: MB, s: MB, h: [], c: g.base }; });
     const pool = shuffle(AMBS.map(x => x.id), r);
@@ -803,7 +803,7 @@ const seat = (s, k) => s.order[(s.round - 1 + (k == null ? s.turn : k)) % s.orde
 
 /* 時局：世界大事 + 產出 */
 function dawn(s, r) {
-  s.step = 'A'; s.turn = 0; s.rmod = {}; s.led = null; s.bat = null; s.lastPlay = null; s.due = [];
+  s.step = 'A'; s.turn = 0; s.rmod = {}; s.led = null; s.bat = null; s.bats = []; s.lastPlay = null; s.due = [];
   list(s).forEach(n => { n.cab = 0; n.tr = {}; n.lt = null; n.res = null; });
   const q = s.evq[s.age]; const id = q.length ? q.shift() : EVENTS.filter(e => e.age === s.age && (!e.riv || s.cfg.riv))[Math.floor(r() * 10)].id;
   s.ev = { id, win: null, fail: [] };
@@ -912,6 +912,11 @@ function finale(s) {
   s.over = true; s.step = 'Z'; say(s, 'era', '1945，列島重歸平靜。'); return s;
 }
 
+/* 只給畫面用：每一場仗、每一張號外、每一步，記下是哪個動作帶來的。動作的代號不會重複，也照先後排。
+   畫面靠它記得「看過了沒」。不能認第幾場、第幾回合：每回合會從 1 重數，復原再做一次也會一樣 */
+function stamp(s, a, was, bat, n) {
+  if (s.bat && s.bat !== bat) { s.bat.id = a.id; (s.bats = s.bats || []).push(s.bat); } (s.press || []).slice(n).forEach(x => { x.by = a.id; }); if (was && at(s) !== was) s.since = a.id;
+}
 function apply(s, a) {
   const h = H[a.t]; if (!h || (!s && a.t !== 'new') || (s && a.t === 'new')) return s;
   if (s && s.over && !['ambok', 'cnt', 'rail', 'adj', 'name'].includes(a.t)) return s;
@@ -920,8 +925,8 @@ function apply(s, a) {
     if (firm(s)) { if (!a.w) return s; s.order.forEach(k => { if (s.out[k] && s.who[k] === a.w) { delete s.out[k]; say(s, 'dip', `${nm(s, k)}回來了。`, k); } }); }
     const i = actor(s, a); if (i && (firm(s) ? s.who[i] !== a.w : s.who[i] && !mine3(s, i, a))) return s; }
   if (pc(s) && S.core.B.no.includes(a.t)) return s;
-  const was = v3(s) ? at(s) : '';
-  try { s = h(s, a.d || {}, a) || s; if (was && at(s) !== was) s.ok = {}; if (pc(s)) S.core.B.tally(s); return s; } catch (e) { if (S.strict) throw e; return s; }
+  const was = v3(s) ? at(s) : '', bat = s && s.bat, n = s && s.press ? s.press.length : 0;
+  try { s = h(s, a.d || {}, a) || s; stamp(s, a, was, bat, n); if (was && at(s) !== was) s.ok = {}; if (pc(s)) S.core.B.tally(s); return s; } catch (e) { if (S.strict) throw e; return s; }
 }
 const sortActs = acts => acts.slice().sort((x, y) => x.l - y.l || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
 /* 復原只退得掉自己裝置按的 */

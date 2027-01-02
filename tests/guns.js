@@ -47,7 +47,7 @@ for (let q = 1; q <= 12; q++) {
 /* 四、這回合幫忙打過仗：不能再走 */
 {
   const g = begin(5); g.war(N, 'blue'); g.to(N); const s = g.s, e = s.men[B.all(s, 'blue').find(i => foot(s, i))].c, c = B.grid(s).L[e].nb.find(j => free(s, j)); g.put('lay', { n: N, k: 'l3', c, fix: 1 }); g.put('lay', { n: N, k: 'art', c, fix: 1 }); const u = B.inHex(g.s, c).find(i => foot(g.s, i)), i = art(g.s);
-  ok('打仗以前，砲兵群和部隊一起選', (army(), K.A.muster(c), U.mode.u.slice().sort()), [u, i].sort()); g.put('raid', { n: N, c: e, u: [u], air: 0, ta: 0, td: 0, ra: [1, 1], rd: [6, 6] }); if (g.s.duel) g.put('defend', { td: 0 }); ok('真的打了一場', !!g.s.bat, true); U.seen.bat = g.s.bat && g.s.bat.no; /* 結果看過了，按「知道了」 */ ok('幫忙打過仗', g.s.men[i] && g.s.men[i].r, g.s.round); ok('幫忙打過仗：只框沒動過的部隊', army(), [g.home]); ok('幫忙打過仗：點了說為什麼', tap(c), WAIT);
+  ok('打仗以前，砲兵群和部隊一起選', (army(), K.A.muster(c), U.mode.u.slice().sort()), [u, i].sort()); g.put('raid', { n: N, c: e, u: [u], air: 0, ta: 0, td: 0, ra: [1, 1], rd: [6, 6] }); if (g.s.duel) g.put('defend', { td: 0 }); ok('真的打了一場', !!g.s.bat, true); K.A.seen(); /* 結果看過了，按「知道了」 */ ok('幫忙打過仗', g.s.men[i] && g.s.men[i].r, g.s.round); ok('幫忙打過仗：只框沒動過的部隊', army(), [g.home]); ok('幫忙打過仗：點了說為什麼', tap(c), WAIT);
 }
 
 /* 五、哪裡都去不了：不能框，也不能說成「動過了」 */
