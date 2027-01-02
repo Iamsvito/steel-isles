@@ -48,14 +48,15 @@ const houseIcon = (k, n) => `<svg class="hs" viewBox="-36 -36 72 72" aria-hidden
    每一筆：{ x, y 位置（格和排）, z 放大, d 路徑, f 填色, l 線的顏色, w 線寬, da 虛線, o 透明度, t 字, s 字級, c 字的顏色, b 字往下移 } */
 const SHIELD = 'M-13-14H13V3C13 9 7 13 0 17-7 13-13 9-13 3Z', BOAT = 'M-10 0H10L6 7H-6ZM-1-2V-13L8-3Z', WALL = 'M-25 23V7H-17V12H-11V7H-3.500V12H3.500V7H11V12H17V7H25V23Z', DIRT = 'M-25 37-18 31-12 36-6 31 0 36 6 31 12 36 18 31 25 37 16 43H-16Z', GLYPH = { l1: '1', l2: '2', l3: '3', arm: '坦', art: '砲', fl: '艦', air: '機', up: '升' };
 function pieces(o, L) {
-  const low = [], top = [], dark = '#13222b', rag = (o.front || []).map(([k, d, hot]) => { const e = CUT[d], x = L[k].x * 86.6, y = L[k].y * 75; return { hot, d: `M${(x + e[0]).toFixed(1)} ${(y + e[1]).toFixed(1)}L${(x + e[2]).toFixed(1)} ${(y + e[3]).toFixed(1)}` }; }), war = l => l.map(q => q.d).join(''), ink = n => n === 'white' || n === 'orange' ? dark : '#fff', rim = n => n === 'white' ? dark : '#fff', u = o.us || 1;
+  const low = [], tip1 = [], top = [], dark = '#13222b', rag = (o.front || []).map(([k, d, hot]) => { const e = CUT[d], x = L[k].x * 86.6, y = L[k].y * 75; return { hot, d: `M${(x + e[0]).toFixed(1)} ${(y + e[1]).toFixed(1)}L${(x + e[2]).toFixed(1)} ${(y + e[3]).toFixed(1)}` }; }), war = l => l.map(q => q.d).join(''), ink = n => n === 'white' || n === 'orange' ? dark : '#fff', rim = n => n === 'white' ? dark : '#fff', u = o.us || 1;
   /* 交戰國的邊界：暗紅線，外面襯一圈米黃才看得清楚。兩國貼在一起的那一段加粗 */
   if (rag.length) { const f = o.few ? 1.35 : 1, hot = rag.filter(q => q.hot > 1); low.push({ x: 0, y: 0, d: war(rag), l: '#f6e7c4', w: 11 * f }); if (hot.length) low.push({ x: 0, y: 0, d: war(hot), l: '#f6e7c4', w: 17 * f }); low.push({ x: 0, y: 0, d: war(rag), l: '#7a1b20', w: 6.5 * f }); if (hot.length) low.push({ x: 0, y: 0, d: war(hot), l: '#7a1b20', w: 12 * f }); }
-  /* 紅箭頭：打仗的時候往哪裡走。從部隊那一格畫到敵人的地，畫在數字片下面一點，才不會蓋住數字 */
+  /* 紅箭頭：打仗的時候往哪裡走。從部隊那一格畫到敵人的地，穿過每一格的正中間，停在數字片旁邊。數字片會再畫一次，蓋在箭頭上面；線畫在地名下面，箭頭的尖端（tip）畫在地名和黃框上面，才看得到指哪裡 */
   if (o.push) {
-    const P = o.push.p.map(k => [L[k].x * 86.6, L[k].y * 75 + 21]), n = P.length, f = o.few ? 1.3 : 1, [ax, ay] = P[n - 2], [bx, by] = P[n - 1], h = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / h, uy = (by - ay) / h, tip = [bx + ux * 8, by + uy * 8], neck = [tip[0] - ux * 24 * f, tip[1] - uy * 24 * f], w = 17 * f, pt = a => `${a[0].toFixed(1)} ${a[1].toFixed(1)}`;
+    const P = o.push.p.map(k => [L[k].x * 86.6, L[k].y * 75]), n = P.length, f = o.few ? 1.45 : 1, [ax, ay] = P[n - 2], [bx, by] = P[n - 1], h = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / h, uy = (by - ay) / h, tip = [bx - ux * 19, by - uy * 19], neck = [tip[0] - ux * 24 * f, tip[1] - uy * 24 * f], w = 17 * f, pt = a => `${a[0].toFixed(1)} ${a[1].toFixed(1)}`;
     const mid = P.slice(1, -1).map((q, i) => { const a = P[i], b = i + 2 < n - 1 ? P[i + 2] : neck, c = (u, v) => [u[0] + (v[0] - u[0]) * .7, u[1] + (v[1] - u[1]) * .7]; return `L${pt(c(a, q))}Q${pt(q)} ${pt([q[0] + (b[0] - q[0]) * .3, q[1] + (b[1] - q[1]) * .3])}`; }).join(''), line = `M${pt([P[0][0] + (P[1][0] - P[0][0]) * .2, P[0][1] + (P[1][1] - P[0][1]) * .2])}${mid}L${pt(neck)}`, head = `M${pt(tip)}L${pt([neck[0] - uy * w, neck[1] + ux * w])}L${pt([neck[0] + uy * w, neck[1] - ux * w])}Z`;
-    low.push({ x: 0, y: 0, d: line, l: '#f6e7c4', w: 17 * f, cap: 'butt' }, { x: 0, y: 0, d: head, f: '#f6e7c4', l: '#f6e7c4', w: 7 * f }, { x: 0, y: 0, d: line, l: '#a3161f', w: 10.5 * f, cap: 'butt', da: o.push.wait ? `${15 * f} ${9 * f}` : '' }, { x: 0, y: 0, d: head, f: '#a3161f', l: '#a3161f', w: 1 });
+    tip1.push({ x: 0, y: 0, d: head, f: '#f6e7c4', l: '#f6e7c4', w: 7 * f }, { x: 0, y: 0, d: head, f: '#a3161f', l: '#a3161f', w: 1 });
+    low.push({ x: 0, y: 0, d: line, l: '#f6e7c4', w: 17 * f, cap: 'butt' }, { x: 0, y: 0, d: line, l: '#a3161f', w: 10.5 * f, cap: 'butt', da: o.push.wait ? `${15 * f} ${9 * f}` : '' });
   }
   (o.ways || []).forEach(q => { const dx = (q.x2 - q.x1) * 86.6, dy = (q.y2 - q.y1) * 75, at = (a, b) => `M${(dx * a).toFixed(1)} ${(dy * a).toFixed(1)}L${(dx * b).toFixed(1)} ${(dy * b).toFixed(1)}`, h = Math.hypot(dx, dy), px = -dy / h, py = dx / h, tie = a => `M${(dx * a - px * 9).toFixed(1)} ${(dy * a - py * 9).toFixed(1)}L${(dx * a + px * 9).toFixed(1)} ${(dy * a + py * 9).toFixed(1)}`, p = { x: q.x1, y: q.y1 };
     /* 鐵路是實心的一條，航線是一節一節的，放大以後中間有一艘船 */
@@ -70,7 +71,7 @@ function pieces(o, L) {
     else { const a = body.slice().sort((x, y) => (y.k > x.k ? 1 : -1)).concat(guns ? l.filter(x => x.k === 'art') : []), w = Math.min(25, 80 / a.length); a.forEach((x, i) => put((i - (a.length - 1) / 2) * w, a.length > 3 ? .8 : .92, GLYPH[x.k], x.done)); } });
   if (o.pir != null) top.push({ x: L[o.pir].x, y: L[o.pir].y, d: 'M0-16A16 16 0 1 1 0 16 16 16 0 1 1 0-16Z', f: dark, l: '#fff', w: 4, t: '盜', s: 18, c: '#fff', b: 6.5 });
   Object.keys(o.dead || {}).forEach(k => low.push({ x: L[k].x, y: L[k].y, d: 'M-15-15 15 15M15-15-15 15', l: '#b3261e', w: 7 }));
-  return { low, top };
+  return { low, tip: tip1, top };
 }
 const ink2 = l => l.map(p => `<g transform="translate(${(p.x * 86.6).toFixed(1)} ${(p.y * 75).toFixed(1)})${p.z && p.z !== 1 ? ` scale(${p.z.toFixed(2)})` : ''}"${p.o && p.o < 1 ? ` opacity="${p.o}"` : ''}><path d="${p.d}" fill="${p.f || 'none'}" stroke="${p.l}" stroke-width="${p.w}" stroke-linecap="${p.cap || 'round'}" stroke-linejoin="round"${p.f ? ' paint-order="stroke"' : ''}${p.da ? ` stroke-dasharray="${p.da}"` : ''}/>${p.t ? `<text y="${p.b}" text-anchor="middle" class="${/^\d+$/.test(p.t) ? 'num' : 'pn'}" font-size="${p.s}" font-weight="700" fill="${p.c}">${p.t}</text>` : ''}</g>`).join('');
 /* 整張地圖。o: { coord 顯示座標, sel 選中的格, starts, nats 主場對應的國家 id, tap 可點, pad } */
@@ -81,12 +82,14 @@ function mapSVG(m, o) {
   /* 河名寫在中間那一格的數字片下面，避開有守軍的格子。沼澤沒有數字，就寫在正中間 */
   if (m.rv && o.river !== 0) m.rv.forEach(v => { const l = v.p.filter(k => R[k] && !tag[k]), q = l.filter(k => !m.c[k].g || o.gone && o.gone[k]), k = q[(q.length - 1) >> 1]; if (k != null && v.n) tag[k] = v.n; });
   const label = [], gd = k => o.mob && o.mob[k] ? o.mob[k].g : o.gone && o.gone[k] ? 0 : m.c[k].g;
+  /* 數字片和守軍。紅箭頭經過的格子，蓋在箭頭上面再畫一次 */
+  const face = k => (m.c[k].n ? token(m.c[k].n, 17) : '') + (gd(k) ? Array.from({ length: gd(k) }, (_, i) => pawn((i - (gd(k) - 1) / 2) * 12, m.c[k].n ? 32 : 6)).join('') : ''), lift = o.push ? o.push.p.map(k => `<g transform="translate(${X(L[k])} ${Y(L[k])})">${face(k)}</g>`).join('') : '';
   const g = L.map(c => { const x = m.c[c.k]; if (x.t === 'x') return ''; const t = x.t ? TILES[x.t] : null, own = o.nats && x.h && x.h !== 'n' ? o.nats[+x.h] : null;
     return `<g transform="translate(${X(c)} ${Y(c)})"${o.tap ? ` ${o.tap === 'map' ? 'data-k' : 'data-a="cell" data-v'}="${c.k}" role="button" tabindex="-1" aria-label="${nm && nm[c.k] ? S.esc(nm[c.k]) + ' ' : ''}${coord(c)} ${t ? t.n : '空格'}${x.n || ''}${R[c.k] ? ' 有河' : ''}"` : ''}>` +
       `<path d="${HEX}" transform="scale(.970)" fill="${t ? FILL[t.k] : 'var(--slot)'}"${t ? '' : ' stroke="var(--line)" stroke-dasharray="5 5"'}/>` + (t ? `<use href="#t-${t.k}" x="-50" y="-50" width="100" height="100"/>` : '') +
       (own ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="${NC[own]}" stroke-width="4.500"${own === 'white' ? ' style="paint-order:stroke"' : ''}/>` : x.h === 'n' ? `<path d="${HEX}" transform="scale(.910)" fill="none" stroke="#6b5f58" stroke-width="3" stroke-dasharray="7 5"/>` : '') +
       (R[c.k] ? stream(R[c.k]) : '') +
-      (x.n ? token(x.n, 17) : '') + (gd(c.k) ? Array.from({ length: gd(c.k) }, (_, i) => pawn((i - (gd(c.k) - 1) / 2) * 12, x.n ? 32 : 6)).join('') : '') +
+      face(c.k) +
       (o.rob === c.k ? `<path transform="translate(25 12) scale(1.300)" d="${ROB}" fill="#1b2a33" stroke="#fff" stroke-width="2"/>` : '') + (o.stop && o.stop[c.k] ? '<g transform="translate(-26 10)"><circle r="11" fill="#1b2a33" stroke="#fff" stroke-width="2"/><text y="4.500" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">停</text></g>' : '') +
       (o.own && o.own[c.k] && !(o.men && o.men[c.k]) ? `<path transform="translate(-30 20)" d="M0 0H20L15 6 20 12H0Z" fill="${NC[o.own[c.k]]}" stroke="#1b2a33" stroke-width="1.500"/>` : '') +
       (nm ? (t && t.k !== 'sea' ? o.few && o.sel !== c.k ? '' : o.ways ? (label.push(`<g transform="translate(${X(c).toFixed(1)} ${Y(c)})">${place(nm[c.k] || coord(c))}</g>`), '') : place(nm[c.k] || coord(c)) : seas[c.k] ? `<text y="5" text-anchor="middle" class="sn" font-size="${seas[c.k].length > 4 ? 15 : 18}">${S.esc(seas[c.k])}</text>` : '') : o.coord ? `<text y="-30" text-anchor="middle" class="num" font-size="12" ${t && t.k !== 'sea' ? 'fill="#1b2a33" stroke="#fff" stroke-opacity=".82" stroke-width="3.500" paint-order="stroke" stroke-linejoin="round"' : 'fill="#cfe6ee"'}>${coord(c)}</text>` : '') +
@@ -108,7 +111,7 @@ function mapSVG(m, o) {
   const towns = (o.sites || []).map(q => house(q, q.x * W, q.y * 75, o.hs)).join(''), /* 可以點的邊線畫在城鎮下面，才看得到自己的城鎮在哪裡；圓點畫在最上面 */
     segs = (o.dots || []).filter(q => q.x1 != null).map(q => (d => `<path class="seg${q.hot ? ' hot' : ''}" d="${d}"/><path class="seg in" d="${d}"/>`)(`M${((q.x1 * .8 + q.x2 * .2) * W).toFixed(1)} ${((q.y1 * .8 + q.y2 * .2) * 75).toFixed(1)}L${((q.x1 * .2 + q.x2 * .8) * W).toFixed(1)} ${((q.y1 * .2 + q.y2 * .8) * 75).toFixed(1)}`)).join(''),
     dots = (o.dots || []).filter(q => q.x1 == null).map(q => `<circle class="spot" cx="${(q.x * W).toFixed(1)}" cy="${(q.y * 75).toFixed(1)}" r="${o.dr || 10}"/>`).join(''), ring = o.at ? `<circle class="ring" cx="${(o.at.x * W).toFixed(1)}" cy="${(o.at.y * 75).toFixed(1)}" r="23"/>` : '';
-  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${rim}${w8}${ink2(pcs.low)}${label.join('')}${names}${lit}${mv}${mark}${p}${s}${segs}${towns}${ink2(pcs.top)}${ring}${dots}</svg>`;
+  return `<svg class="map"${o.css ? ` style="${o.css}"` : ''} viewBox="${-W / 2 - pad} ${-50 - pad} ${w + pad * 2} ${h + pad * 2}" role="img" aria-label="${S.esc(m.n || '地圖')}">${g}${rim}${w8}${ink2(pcs.low)}${lift}${label.join('')}${names}${lit}${mv}${mark}${ink2(pcs.tip)}${p}${s}${segs}${towns}${ink2(pcs.top)}${ring}${dots}</svg>`;
 }
 
 /* 北約式兵牌 */

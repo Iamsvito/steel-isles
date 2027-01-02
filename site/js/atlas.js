@@ -65,7 +65,7 @@ function draw(cv, g, o) {
     L.forEach((_, i) => { if ('sx'.includes(m.c[i].t) || !m.nm[i] || o.few && i !== o.sel) return; let z = f; c.font = `700 ${z}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; const w = c.measureText(m.nm[i]).width; if (w > k * .98) { z = z * k * .98 / w; c.font = `700 ${z}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; } c.strokeStyle = 'rgba(255,255,255,.88)'; halo(c, m.nm[i], X(i), Y(i), '#13222b', 3.2); }); }
   /* 河名寫在格子下半部，一條寫一次 */
   if (m && m.rv && !th && !o.few && k > 40) { const used = {}, f = Math.max(9, Math.min(13, k * .15)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${f}px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif`; m.rv.forEach(v => { const l = v.p.filter(i => m.c[i].t !== 's' && !used[i] && (!m.c[i].g || o.gone && o.gone[i])), i = l[(l.length - 1) >> 1]; if (i == null) return; used[i] = 1; c.strokeStyle = 'rgba(8,44,66,.9)'; halo(c, v.n, X(i), Y(i) + r * .5, '#b9e8fb', 3); }); }
-  if (m && !th) { marks(c, o, X, Y, r, k, L); if (Q) Q.top.forEach(p => stamp(c, p, X, Y, k, L)); extras(c, o, X, Y, r, k, L); }
+  if (m && !th) { marks(c, o, X, Y, r, k, L, () => Q && Q.tip.forEach(p => stamp(c, p, X, Y, k, L))); if (Q) Q.top.forEach(p => stamp(c, p, X, Y, k, L)); extras(c, o, X, Y, r, k, L); }
   return cv.view;
 }
 /* 畫一個棋子。位置和形狀跟板塊圖用同一份清單 */
@@ -74,13 +74,13 @@ function stamp(c, p, X, Y, k, L) {
   const d = new root.Path2D(p.d); c.lineWidth = p.w; c.strokeStyle = p.l; c.stroke(d); if (p.f) { c.fillStyle = p.f; c.fill(d); } if (p.t) { c.font = `700 ${p.s}px ${/^\d+$/.test(p.t) ? '"Barlow Condensed","Arial Narrow",' : '"PingFang TC","Noto Sans TC",'}sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = p.c; c.fillText(p.t, 0, p.b); } c.restore();
 }
 /* 城鎮、強盜、亮起來的格子，和板塊圖用同樣的圖形 */
-function marks(c, o, X, Y, r, k, L) {
+function marks(c, o, X, Y, r, k, L, tip) {
   const P2 = root.Path2D; if (!P2) return; const z = k / 86.6, dark = '#13222b', at = q => [X(0) + (q.x - L[0].x) * k, Y(0) + (q.y - L[0].y) * k * R3], put = (d, x, y, s, fill, line, w) => { c.save(); c.translate(x, y); c.scale(s, s); const p = new P2(d); c.lineJoin = c.lineCap = 'round'; if (line) { c.lineWidth = w; c.strokeStyle = line; c.stroke(p); } if (fill) { c.fillStyle = fill; c.fill(p); } c.restore(); };
   const ringOf = (set, col, w, dash) => Object.keys(set || {}).forEach(i => { c.beginPath(); hex(c, X(+i), Y(+i), r * .93); c.setLineDash(dash || []); c.lineWidth = w; c.strokeStyle = col; c.stroke(); c.setLineDash([]); });
   ringOf(o.lit, '#fff3b0', 5); ringOf(o.mark, '#ff9ad3', 4, [9, 5]);
   if (o.rob != null) put(S.ROB, X(o.rob) + 25 * z, Y(o.rob) + 12 * z, 1.3 * z, '#1b2a33', '#fff', 4);
   Object.keys(o.stop || {}).forEach(i => { const x = X(+i) - 26 * z, y = Y(+i) + 10 * z; c.beginPath(); c.arc(x, y, 11 * z, 0, 7); c.fillStyle = '#1b2a33'; c.fill(); c.lineWidth = 2 * z; c.strokeStyle = '#fff'; c.stroke(); c.font = `700 ${13 * z}px "PingFang TC","Noto Sans TC",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('停', x, y); });
-  ringOf(o.mv, 'rgba(19,34,43,.75)', 8); ringOf(o.mv, '#ffe14d', 4.5);
+  ringOf(o.mv, 'rgba(19,34,43,.75)', 8); ringOf(o.mv, '#ffe14d', 4.5); tip();
   /* 可以點的邊線畫在城鎮下面 */
   (o.dots || []).filter(q => q.x1 != null).forEach(q => { const [a, b] = at({ x: q.x1 * .8 + q.x2 * .2, y: q.y1 * .8 + q.y2 * .2 }), [d, e] = at({ x: q.x1 * .2 + q.x2 * .8, y: q.y1 * .2 + q.y2 * .8 }); c.lineCap = 'round'; [[q.hot ? '#f6e7c4' : '#a31c78', q.hot ? 27 : 18], [q.hot ? '#c11a24' : '#fff', q.hot ? 16 : 9]].forEach(([s, w]) => { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.strokeStyle = s; c.lineWidth = Math.max(w / 3, w * z); c.stroke(); }); });
   (o.sites || []).forEach(q => { const [x, y] = at(q), w = q.n === 'white', s = (o.hs || .62) * z; put(S.HOUSE[q.k], x, y, s, S.NC[q.n], w ? dark : '#fff', w ? 4 : 6); if (q.cap) put(S.STAR, x, y + (q.k === 'city' ? 11 : 6) * s, s, w ? dark : '#fff'); if (q.o) put(S.FLAG, x + (q.k === 'city' ? 18 : 6) * s, y - 6 * s, s, S.NC[q.o], dark, 4); });
