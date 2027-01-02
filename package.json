@@ -1,6 +1,6 @@
 {
   "name": "steel-isles",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "description": "鋼鐵列島：用卡坦島的配件，在真實的地圖上從 1836 年打到 1945 年",
   "scripts": {

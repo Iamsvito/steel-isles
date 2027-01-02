@@ -50,7 +50,7 @@ const turn = s => s.step === 'C' && S.seat(s) === me(s);
 function warWhy(s, n, t) {
   if (s.ww) return '世界大戰已經開打，大家都選好邊了。'; if (S.enemies(s, n, t)) return '你們已經在打仗了。';
   if (s.out && s.out[t]) return `${S.nm(s, t)}現在不在，等他回來才能向他宣戰。`;
-  if (s.play) return `先等${S.nm(s, s.play.d[0])}回答${S.nm(s, s.play.a[0])}。`;
+  if (s.play) return s.play.all ? `${S.nm(s, s.play.a[0])}剛向${S.nm(s, s.play.d[0])}宣戰，等揭曉以後再說。` : `先等${S.nm(s, s.play.d[0])}回答${S.nm(s, s.play.a[0])}。`;
   if (s.step === 'S') return '還沒開始。大家都按好以後，第一回合就會開始。';
   if (s.round <= S.grace(s)) return `現在是和平期，第 ${S.grace(s) + 1} 回合起才能宣戰。`;
   const p = s.pacts.find(x => x.k === 'nap' && [x.a, x.b].includes(n) && [x.a, x.b].includes(t)); if (p) return `你們簽了「互不侵犯」，還有 ${p.r} 回合。要打他，得先撕掉條約。`;
@@ -125,17 +125,16 @@ const C = {
 
   /* ---- 三、行動 ---- */
   C(s) {
-    const t = S.seat(s), n = me(s); if (n !== t) return { n: t, tag: tag(s), h: `輪到${nm(s, t)}`, b: `<p>${n && K.away(s, t) ? '他的裝置不在線上，叫他一聲。' : n ? '等他做完就換下一國。你可以先看看市場和地圖。' : '大家輪流做事。'}</p>`, wait: 1 };
+    const t = S.seat(s), n = me(s), W = s.play && s.play.all; if (n !== t) return W ? pending(s) : { n: t, tag: tag(s), h: `輪到${nm(s, t)}`, b: `<p>${n && K.away(s, t) ? '他的裝置不在線上，叫他一聲。' : n ? '等他做完就換下一國。你可以先看看市場和地圖。' : '大家輪流做事。'}</p>`, wait: 1 };
     const tips = [], e = s.ev.id, f = S.fx(s, s.N[n]); if (['rail', 'migr', 'navy', 'elec', 'exile', 'arms', 'road'].includes(e)) tips.push(by(EVENTS, e).do); if (e === 'oil') tips.push('這回合裝甲師和空軍每次行動多付 £1。'); if (e === 'cold') tips.push('這回合所有攻擊 −1，部隊最多走 1 格。'); if (f.supply) tips.push(`前 ${f.supply} 支部隊行動不用付小麥。`); const pcs = S.bd.on(s), gift = pcs && K.field.gifts(s, n); if (gift) tips.push(`你有免費的：${gift}。按「蓋東西」就能放。`);
     const mk = tide(s); let j = s.turn + 1; while (j < s.order.length && !S.present(s).includes(S.seat(s, j))) j++;
-    const sent = s.asks.filter(q => q.a === n && SENT[q.k]).map(q => `<p class="ok">等${nm(s, q.b)}回答：${SENT[q.k]}。${btn('unask', q.id, '收回', 'tx in')}</p>`).join(''), hold = sent + (s.play && s.play.a[0] === n ? `<p class="warn">在等${nm(s, s.play.d[0])}回答你的宣戰。${btn('unplay', null, '收回', 'tx in')}</p>` : '');
-    return { n, tag: tag(s), h: shared() ? `輪到${nm(s, n)}` : '輪到你了', b: `${hold}<div class="four">${act4('build', '蓋東西', '城鎮、士兵')}${act4('mkt', '買賣', `你有 £${s.N[n].gold}`)}${pcs ? act4('army', '軍隊', '走路、打仗') : act4('hit', '打仗', '選一個地方')}${act4('talk', '找別國', '條約、宣戰')}</div>${map([tips.join(''), mk, s.round === 1 || !tips.length && !mk ? '順序隨便，想做幾次都可以。也可以直接點地圖。' : ''].filter(Boolean), x => `<p class="hint">${x}</p>`)}`, go: ['next', null, j < s.order.length ? `做完了，換${nm(s, S.seat(s, j))}` : '做完了', !!s.duel] };
+    const sent = s.asks.filter(q => q.a === n && SENT[q.k]).map(q => `<p class="ok">等${nm(s, q.b)}回答：${SENT[q.k]}。${btn('unask', q.id, '收回', 'tx in')}</p>`).join(''), hold = sent + (W ? `<p>還沒選：${names(s, late(s))}。</p>` : s.play && s.play.a[0] === n ? `<p class="warn">在等${nm(s, s.play.d[0])}回答你的宣戰。${btn('unplay', null, '收回', 'tx in')}</p>` : '');
+    return { n, tag: tag(s), h: W ? '等大家選完' : shared() ? `輪到${nm(s, n)}` : '輪到你了', b: `${hold}<div class="four">${act4('build', '蓋東西', '城鎮、士兵')}${act4('mkt', '買賣', `你有 £${s.N[n].gold}`)}${pcs ? act4('army', '軍隊', '走路、打仗') : act4('hit', '打仗', '選一個地方')}${act4('talk', '找別國', '條約、宣戰')}</div>${map([W ? TOGETHER + '等的時候，可以先做別的事。' : '', tips.join(''), mk, !W && (s.round === 1 || !tips.length && !mk) ? '順序隨便，想做幾次都可以。也可以直接點地圖。' : ''].filter(Boolean), x => `<p class="hint">${x}</p>`)}`, ...(W ? { wait: 1, alt: recall(s) } : { go: ['next', null, j < s.order.length ? `做完了，換${nm(s, S.seat(s, j))}` : '做完了', !!s.duel] }) };
   },
 
   /* ---- 四、外交 ---- */
   D(s) {
-    const M = mine(), n = me(s); if (M.length && M.every(i => s.ok[i])) return ready(s, M); if (!n) return { tag: tag(s), h: '外交時間', b: '<p>大家可以簽條約、宣戰或求和。</p>', wait: 1 };
-    if (s.play) return pending(s);
+    if (s.play) return pending(s); const M = mine(), n = me(s); if (M.length && M.every(i => s.ok[i])) return ready(s, M); if (!n) return { tag: tag(s), h: '外交時間', b: '<p>大家可以簽條約、宣戰或求和。</p>', wait: 1 };
     return { n, tag: tag(s), h: '要找別國談嗎？', b: `<p>簽條約、宣戰、求和、給錢，都在這裡。不用談就結算。</p>${M.length > 1 ? `<p class="lab">誰要談</p>${K.natbar(s, n, 'nat')}<p class="lab">找誰談</p>` : ''}<div class="talks">${map(s.order.filter(i => i !== n), i => talkRow(s, n, i))}</div>`, go: ['ok', null, '談完了，結算'] };
   },
 
@@ -156,11 +155,15 @@ const talkRow = (s, n, i) => { const w = S.enemies(s, n, i), p = s.pacts.filter(
 const wish = (p, a) => p.goals.filter(g => g.by === a).map(g => by(GOALS, g.g).q).join('，還要');
 /* 現在在等哪幾國 */
 const late = s => { const p = s.play; return p ? S.present(s).filter(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined).concat(p.pd ? [] : [p.d[0]]) : s.step === 'C' ? [S.seat(s)] : S.waitFor(s); };
-/* 宣戰送出後，等大家回答。守方答了沒有不能寫出來：他說要打卻還沒揭曉，就代表攻方是真的要打 */
-function pending(s) {
-  const p = s.play, a = p.a[0], d = p.d[0], left = late(s).filter(i => i !== d), own = mine().includes(a);
-  return { n: a, k: 'war', tag: '宣戰', h: `${nm(s, a)}向${nm(s, d)}宣戰`, b: `<p>${nm(s, a)}要${nm(s, d)}${wish(p, a)}。</p><p>${left.length ? `還沒選邊：${names(s, left)}。${nm(s, d)}怎麼回答，揭曉才知道。` : `等${nm(s, d)}回答。`}</p>`, wait: 1, alt: own ? ['unplay', null, '算了，收回宣戰'] : null };
+/* 宣戰送出後，等大家回答。大家都選完才一起揭曉，所以可以直接寫還有誰沒選。
+   以前的宣戰（沒有 all）不行：守方說要打卻還沒揭曉，就代表攻方是真的要打，所以不寫他答了沒有 */
+const TOGETHER = '大家都選完，就一起揭曉。';
+function still(s) {
+  const p = s.play, l = late(s), d = p.d[0], left = l.filter(i => i !== d); if (p.all) return `還沒選：${names(s, l)}。${TOGETHER}`;
+  return left.length ? `還沒選邊：${names(s, left)}。${nm(s, d)}怎麼回答，揭曉才知道。` : `等${nm(s, d)}回答。`;
 }
+const recall = s => mine().includes(s.play.a[0]) ? ['unplay', null, '收回宣戰'] : null;
+function pending(s) { const p = s.play, a = p.a[0], d = p.d[0]; return { n: a, k: 'war', tag: '宣戰', h: `${nm(s, a)}向${nm(s, d)}宣戰`, b: `<p>${nm(s, a)}要${nm(s, d)}${wish(p, a)}。</p><p>${still(s)}</p>`, wait: 1, alt: recall(s) }; }
 
 /* 會動到你的事，對方要先問你 */
 const QUEST = {
@@ -376,7 +379,7 @@ Object.assign(A, {
   defend(v) { const q = St.state.duel, f = U.df && q && U.df.id === q.id ? U.df : null; U.hand = null; U.df = null; act('defend', f ? Object.assign({ td: +v, D: f.D }, q.hand ? { rd: [f.hd, 0] } : {}) : { td: +v }); K.paint(); topNow('left'); },
   dfn(v) { if (v === 'none') U.df.D = {}; if (v === 'go' || v === 'none') return A.defend(0); U.df.p = +v; K.paint(); topNow('left'); }, dhd(v, d) { U.df.hd = S.clamp(U.df.hd + d, 2, 12); K.paint(); }, du(v, d) { const o = U.df.D, k = v.split('.')[1]; o[k] = S.clamp((o[k] || 0) + d, 0, 6); K.paint(); }, dtg(v) { const o = U.df.D, k = v.split('.')[1]; o[k] = !o[k]; K.paint(); },
   allow(v) { const [q, y] = v.split(','); act('allow', { id: q, v: y ? 1 : 0 }); if (St.net) St.net.hi(1); if (!mine().length) U.sheet = { k: 'who' }; K.paint(); }, unduel() { const q = St.state.duel; act('unduel', {}); toast(`收回了，沒有打。${q && q.pay ? `${q.pay} 張小麥拿回來。` : ''}`); K.paint(); },
-  pick(v) { const [w, k] = v.split(','); U.hand = null; act('pick', { w, v: k }); K.paint(); topNow('left'); }, ctr(v) { act('counter', { g: v }); }, side(v) { const [n, k] = v.split(','); act('side', { n, v: k }); K.paint(); }, unplay() { act('unplay', {}); K.paint(); },
+  pick(v) { const [w, k] = v.split(','); U.hand = null; act('pick', { w, v: k, seed: seed() }); K.paint(); topNow('left'); }, ctr(v) { act('counter', { g: v }); }, side(v) { const [n, k] = v.split(','); act('side', { n, v: k, seed: seed() }); K.paint(); }, unplay() { act('unplay', { seed: seed() }); K.paint(); },
   ans(v) { const [q, y] = v.split(','); act('ans', { id: q, v: y ? 1 : 0 }); K.paint(); }, yield(v) { const [w, n] = v.split(','); act('yield', { w, n }); K.paint(); },
   nat(v) { U.nat = v; U.cart = {}; K.paint(); },
   zoom2(v) { const b = $('#mbox'), i = b && b.firstElementChild, x = i ? (b.scrollLeft + b.clientWidth / 2) / i.clientWidth : .5, y = i ? (b.scrollTop + b.clientHeight / 2) / i.clientHeight : .5; U.zoom = S.clamp(Math.round((U.zoom + (+v) * .7) * 10) / 10, 1, 3.1); K.paint(); const c = $('#mbox'); if (c) { const j = c.firstElementChild; c.scrollLeft = x * j.clientWidth - c.clientWidth / 2; c.scrollTop = y * j.clientHeight - c.clientHeight / 2; } },

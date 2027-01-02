@@ -375,8 +375,12 @@ function startWar(s, p, id) {
   say(s, 'war', `${p.a.map(x => nm(s, x)).join('、')}向${p.d.map(x => nm(s, x)).join('、')}開戰。`, p.a[0]);
 }
 
-/* 3.0 的宣戰：該回答的都答了就揭曉。有一邊退讓時，其他國家選哪邊都一樣，不必等 */
-function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if (p.pa === 'war' && p.pd === 'war' && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; const n = s.due.length; H.fin(s, {}); if (s.lastPlay) { Object.assign(s.lastPlay, { id: p.id, g: p.goals[0].g }); headline(s, s.lastPlay.k, p, p.id, n); } return s; }
+/* 宣戰的揭曉。4.2 起（all）：守方答了、其他國家也都選完，才一起揭曉，什麼時候揭曉跟攻方是不是在嚇人沒有關係。
+   以前的宣戰沒有 all：有一邊退讓就馬上揭曉，照原來的算，舊戰局重播才會一樣 */
+function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if ((p.all || p.pa === 'war' && p.pd === 'war') && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; const n = s.due.length; H.fin(s, {}); if (s.lastPlay) { Object.assign(s.lastPlay, { id: p.id, g: p.goals[0].g }); headline(s, s.lastPlay.k, p, p.id, n); } return s; }
+/* 有人回答了（選邊、守方的回答、攻方收回）。大家本來就都按好了、只差這個回答，就接著往下走，不然沒有人有按鈕可以按。
+   新的回答才有 seed，以前的沒有，照原來的算 */
+const told = (s, d) => { settle(s); return !s.play && d.seed != null ? flow(s, d.seed) : s; };
 /* 號外：宣戰有結果就記一則。只給畫面用（press.js），規則不看它，所以舊戰局算出來還是一樣。
    k：war 開戰、dback 守方答應、aback 攻方收手、both 都退讓、raid 不宣而戰。a、d 是兩邊的國家，第一個帶頭，後面是盟友。g 是攻方要什麼，due 是這一則要在桌上做的事 */
 function headline(s, k, p, id, n) { (s.press = s.press || []).push({ id, k, y: s.year, age: s.age, a: p.a.slice(), d: p.d.slice(), g: p.goals.filter(x => x.by === p.a[0]).map(x => x.g), due: s.due.slice(n) }); }
@@ -412,7 +416,7 @@ const H = {
     if (d.at !== at(s) || s.over) return s;
     if (a && firm(s) && s.step !== 'C') return s;   // 要等大家都按好了（ok），不能自己往下按
     if (firm(s)) s.asks = s.asks.filter(q => q.k !== 'trap');
-    if (v3(s) && (s.duel || (s.step === 'D' && s.play))) return s;   // 有人還沒回答，先等他
+    if (v3(s) && (s.duel || s.play && (s.step === 'D' || s.step === 'C' && s.play.all && present(s).includes(seat(s))))) return s;   // 有人還沒回答，先等他。守方答應付錢以後，不會先輪到他把錢花掉
     if (s.step === 'S') { say(s, 'era', `${AGES[s.age].n}開始。`); const r = rng(d.seed); if (pc(s)) S.core.B.start(s); if (s.cfg.mv) stir(s, r, {}); return dawn(s, r); }
     if (s.step === 'A') { s.step = 'B'; return s; }
     if (s.step === 'B') { s.step = 'C'; s.turn = 0; while (v3(s) && !present(s).includes(seat(s))) s.turn++; return s; }
@@ -535,7 +539,7 @@ const H = {
     a.pp -= pay; setInf(a, inf); setTens(s, 5);
     s.play = { a: [d.a], d: [d.d], goals: goals.map(g => ({ g, by: d.a, to: d.d })), inf, side: {}, end: d.end || 0, pa: null, pd: null, sent: 0 };
     /* 3.0：攻方送出時就祕密決定要不要真的打，守方和其他國家在自己的裝置上回答，都答完自動揭曉 */
-    if (v3(s)) { Object.assign(s.play, { id: 'p' + s.log.length, pa: d.pa === 'back' ? 'back' : 'war', r: s.round, paid: pay, cost: inf }); s.play.goals.push({ g: 'free', by: d.d, to: d.a }); say(s, 'dip', `${a.name}向${t.name}宣戰，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); if (firm(s) && !s.who[d.d]) { s.play.pd = 'war'; return settle(s); } return s; }
+    if (v3(s)) { Object.assign(s.play, { id: 'p' + s.log.length, pa: d.pa === 'back' ? 'back' : 'war', r: s.round, paid: pay, cost: inf }, d.all ? { all: 1 } : {}); s.play.goals.push({ g: 'free', by: d.d, to: d.a }); say(s, 'dip', `${a.name}向${t.name}宣戰，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); if (firm(s) && !s.who[d.d]) { s.play.pd = 'war'; return settle(s); } return s; }
     say(s, 'dip', `${a.name}對${t.name}發動外交博弈，要求「${goals.map(g => by(GOALS, g).n).join('、')}」。`, a.id); return s;
   },
   counter(s, d) { const p = s.play; if (!p) return s; p.goals = p.goals.filter(g => g.by !== p.d[0]); if (by(GOALS, d.g)) p.goals.push({ g: d.g, by: p.d[0], to: p.a[0] }); return s; },
@@ -543,11 +547,11 @@ const H = {
     const p = s.play; if (!p || p.a[0] === d.n || p.d[0] === d.n || !s.N[d.n]) return s;
     if (v3(s) && d.v !== 'd') { const x = s.pacts.find(q => q.k === 'ally' && [q.a, q.b].includes(d.n) && [q.a, q.b].includes(p.d[0])); if (x) H.unpact(s, { p: x.id, by: d.n }); }
     p.a = p.a.filter(x => x !== d.n); p.d = p.d.filter(x => x !== d.n); p.side[d.n] = d.v;
-    if (d.v === 'a') p.a.push(d.n); if (d.v === 'd') p.d.push(d.n); return v3(s) ? settle(s) : s;
+    if (d.v === 'a') p.a.push(d.n); if (d.v === 'd') p.d.push(d.n); return v3(s) ? told(s, d) : s;
   },
-  pick(s, d) { const p = s.play; if (!p) return s; p[d.w === 'a' ? 'pa' : 'pd'] = d.v; return v3(s) ? settle(s) : s; },
+  pick(s, d) { const p = s.play; if (!p) return s; p[d.w === 'a' ? 'pa' : 'pd'] = d.v; return v3(s) ? told(s, d) : s; },
   /* 攻方把話收回：對方一直沒回答時用。點數和惡名退一半 */
-  unplay(s) { const p = s.play; if (!p || !v3(s)) return s; const a = s.N[p.a[0]]; s.play = null; setInf(a, -Math.ceil((p.cost || 0) / 2)); say(s, 'dip', `${a.name}收回對${nm(s, p.d[0])}的宣戰。`, a.id); return s; },
+  unplay(s, d) { const p = s.play; if (!p || !v3(s)) return s; const a = s.N[p.a[0]]; s.play = null; setInf(a, -Math.ceil((p.cost || 0) / 2)); say(s, 'dip', `${a.name}收回對${nm(s, p.d[0])}的宣戰。`, a.id); return told(s, d); },
   fin(s, d) {
     const p = s.play; if (!p) return s; const A = p.a[0], D = p.d[0], a = s.N[A], t = s.N[D];
     const pa = d.pa || p.pa, pd = d.pd || p.pd; if (!pa || !pd) return s;
