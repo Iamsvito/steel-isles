@@ -376,7 +376,10 @@ function startWar(s, p, id) {
 }
 
 /* 3.0 的宣戰：該回答的都答了就揭曉。有一邊退讓時，其他國家選哪邊都一樣，不必等 */
-function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if (p.pa === 'war' && p.pd === 'war' && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; H.fin(s, {}); if (s.lastPlay) Object.assign(s.lastPlay, { id: p.id, g: p.goals[0].g }); return s; }
+function settle(s) { const p = s.play; if (!p || !p.pa || !p.pd) return s; if (p.pa === 'war' && p.pd === 'war' && present(s).some(i => i !== p.a[0] && i !== p.d[0] && p.side[i] === undefined)) return s; const n = s.due.length; H.fin(s, {}); if (s.lastPlay) { Object.assign(s.lastPlay, { id: p.id, g: p.goals[0].g }); headline(s, s.lastPlay.k, p, p.id, n); } return s; }
+/* 號外：宣戰有結果就記一則。只給畫面用（press.js），規則不看它，所以舊戰局算出來還是一樣。
+   k：war 開戰、dback 守方答應、aback 攻方收手、both 都退讓、raid 不宣而戰。a、d 是兩邊的國家，第一個帶頭，後面是盟友。g 是攻方要什麼，due 是這一則要在桌上做的事 */
+function headline(s, k, p, id, n) { (s.press = s.press || []).push({ id, k, y: s.year, age: s.age, a: p.a.slice(), d: p.d.slice(), g: p.goals.filter(x => x.by === p.a[0]).map(x => x.g), due: s.due.slice(n) }); }
 /* 國力以外，蓋了什麼會改哪個數字 */
 const BUILT = { ship: n => { n.ship++; }, fleet: n => { n.ship++; }, inf: n => { n.army++; }, up: n => { n.army++; }, arm: n => { n.army += 3; } };
 
@@ -558,7 +561,7 @@ const H = {
   war(s, d) { /* 帝國復興：不宣而戰 */
     const a = s.N[d.a]; if (!a || !s.N[d.d] || s.play || s.ww || !fx(s, a).surprise || enemies(s, d.a, d.d) || firm(s) && s.out[d.d]) return s;
     setInf(a, by(GOALS, d.g).inf + 2); setTens(s, 6);
-    startWar(s, { a: [d.a], d: [d.d], goals: [{ g: d.g, by: d.a, to: d.d }, { g: 'free', by: d.d, to: d.a }] }, 'w' + s.log.length); return s;
+    const p = { a: [d.a], d: [d.d], goals: [{ g: d.g, by: d.a, to: d.d }, { g: 'free', by: d.d, to: d.a }] }, id = 'w' + s.log.length; startWar(s, p, id); if (v3(s)) headline(s, 'raid', p, id, s.due.length); return s;
   },
   join(s, d) { const w = s.wars.find(x => x.id === d.w); if (!w || !s.N[d.n] || sideOf(w, d.n)) return s; w[d.v].push(d.n); w.ws[d.n] = 5 + Math.floor(s.N[d.n].stab / 2); say(s, 'war', `${nm(s, d.n)}加入戰局。`, d.n); return s; },
 

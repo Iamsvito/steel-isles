@@ -9,6 +9,8 @@ for f in ['ui.js','pages.js','shop.js','field.js']:
 for m in re.finditer(r'\bh: (.*?), (?:b|num|k|go|wait): ',open(J+'play.js').read()+open(J+'pages.js').read()+open(J+'field.js').read(),re.S): chars|=set(m.group(1))
 # 棋子的卡片標題放在 ASK 這張表裡
 chars|=set(re.search(r'const ASK = \{.*?\};',open(J+'field.js').read(),re.S).group(0))
+# 號外的標題
+chars|=set(re.search(r'const HEAD = \{.*?\};',open(J+'press.js').read(),re.S).group(0))|set('號外')
 chars|=set('鋼鐵列島第一二三四五六七八九十國帝王共和聯邦大小東西南北中英德法俄美日意奧土虛驚商')
 cj=''.join(sorted(c for c in chars if '\u3400'<=c<='\u9fff' or c in '「」，。、？！：0123456789'))
 # 網址太長 Google 會拒絕，所以拆成兩份。同一個字型的兩份會自動合起來用
