@@ -12,7 +12,7 @@ const gift = (k, v) => k === 'way' ? `鐵路或航線 ${v} 段` : k === 'l1u' ? 
 
 /* ---------- 放棋子 ---------- */
 const ASK = { rail: '點一條邊線，蓋鐵路', bridge: '點河上的邊線，蓋橋', ship: '點海邊的邊線，放航線', l1: '新兵師放在哪裡？', l2: '正規師放在哪裡？', l3: '精銳師放在哪裡？', arm: '裝甲師放在哪裡？', art: '砲兵群放在哪裡？', fl: '艦隊放在哪一格海？', air: '空軍停在哪座城鎮？', fort: '哪座城鎮要蓋要塞？', trench: '戰壕挖在哪裡？', up: '要升級哪一支？' };
-const TIP = { rail: '部隊沿著自己的鐵路走，多遠都不用付小麥。', bridge: '算 1 段鐵路。打過河也不會變弱。', ship: '部隊可以沿著航線過海。', l1: '要在自己的城鎮旁邊。這回合還不能動。', arm: '一次可以走 2 格。這回合還不能動。', art: '旁邊的格子進攻時，攻擊 +2。', fl: '一次走 2 格海，也能載部隊登陸。', air: '離自己的城鎮 3 格以內，打仗都能幫忙。', fort: '旁邊的格子防守 +2，而且要四周全部被佔才會被攻下。', trench: '那一格防守 +1。部隊離開就沒了。', up: '1 級變 2 級，2 級變 3 級。' };
+const TIP = { rail: '部隊沿著自己的鐵路走，多遠都不用付小麥。', bridge: '算 1 段鐵路。打過河也不會變弱。', ship: '部隊可以沿著航線過海。', l1: '要在自己的城鎮旁邊。這回合還不能動。', arm: '一次可以走 2 格。這回合還不能動。', art: '不算在一格 3 支裡。你打它隔壁的格子時，攻擊 +2。', fl: '一次走 2 格海，也能載部隊登陸。', air: '停哪一座都一樣。離你任何一座城鎮 3 格以內，打仗都能幫忙。', fort: '旁邊的格子防守 +2，而且要四周全部被佔才會被攻下。', trench: '那一格防守 +1。部隊離開就沒了。', up: '1 級變 2 級，2 級變 3 級。' };
 const HEXY = k => !['rail', 'bridge', 'ship', 'air', 'fort'].includes(k), dotsOf = l => l.map(q => Object.assign({ i: q.e != null ? q.e : q.v }, q)), marksOf = l => { const o = {}; l.forEach(q => { o[q.c] = 1; }); return o; };
 const spotsCard = (s, n, w, fix) => { const l = B.spots(s, n, w, fix); return !l.length ? null : HEXY(w) ? { mv: marksOf(l), hit: 'laid', miss: '點黃框的格子。' } : { dots: dotsOf(l), on: 'laid' }; };
 const payText = c => Object.keys(c).map(k => `${CN[k]} ${c[k]}`).join('、');
