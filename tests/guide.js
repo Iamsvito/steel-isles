@@ -1,18 +1,7 @@
 /* 開戰以後的畫面：看得出在打仗、說得出下一步、按鈕按了有反應、地圖上每一格點了都有回答。
    12 張內建地圖、2 到 4 國，還有沒有地圖的局、世界大戰、有人不在、有人沒人玩 */
-const { load, done } = require('./lib'), no = () => {}, T = { textContent: '', className: '' };
-/* 一個假的瀏覽器，只夠把卡片和地圖畫出來 */
-Object.assign(globalThis, { window: globalThis, innerWidth: 390, innerHeight: 760, addEventListener: no, scrollTo: no, matchMedia: () => ({ matches: false, addEventListener: no }), location: { hash: '', pathname: '/', search: '', hostname: 'localhost' }, localStorage: { getItem: () => null, setItem: no, removeItem: no }, document: { hidden: false, currentScript: null, addEventListener: no, querySelector: q => q === '#toast' ? T : null, querySelectorAll: () => [] } });
-const S = load('data', 'engine', 'mapgen', 'board', 'geo', 'theatres', 'rules', 'art', 'atlas', 'press', 'sync', 'kit', 'shop', 'play', 'pages', 'field'), K = S.kit, St = S.Store, U = K.U, B = S.bd, bad = [], W = St.id, ids = ['red', 'blue', 'white', 'orange'], NAME = { red: '東京', blue: '臺北', white: '上海', orange: '漢城' };
-K.show = no; K.away = () => false; K.device = () => '在線上'; const text = h => String(h).replace(/<svg.*?<\/svg>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), odd = t => /undefined|NaN|null|\[object/.test(t), cnt = {}, seen = new Set(); let wars = 0, taps = 0, presses = 0;
-function game(mp, np, seed) {
-  let s = null, l = 0; const acts = [], put = (t, d, w) => { const a = { id: String(++l).padStart(5, '0') + 'aaaaaa' + l.toString(36), l, t, d, w: w || W }; acts.push(a); s = S.apply(s, a); St.state = s; return s; }, N = ids.slice(0, np), at = () => S.at(s);
-  put('new', { id: 'g', name: 't', v3: 2, mv: 1, pc: mp ? 2 : 0, riv: 1, w: W, grace: 0, len: 'std', seed, ...(mp ? { map: S.encode(S.gen(mp, np, seed)) } : {}), nats: N.map(i => ({ id: i, name: NAME[i], trait: 'land' })) }); if (mp) N.forEach(i => { S.autoSites(s, i).forEach(([v, k]) => put('site', { n: i, v, k })); put('auto4', { n: i }); });
-  const to = (n, step = 'C') => { for (let g = 0; g < 300; g++) { const r = S.robber(s); if (s.step === step && (step !== 'C' || S.seat(s) === n) && g) return; if (s.step === 'A' && r && mp) put('rob', { c: S.verts(s)[S.sitesOf(s, s.riot)[0]].c.find(k => B.grid(s).land(k)) }); put(...(s.step === 'C' ? ['next', { at: at(), seed: g }] : ['ok', { at: at(), n: N.filter(i => s.who[i]), seed: g }])); } };
-  const war = (a, d) => { put('adj', { n: a, k: 'pp', d: 9 }); put('play', { a, d, goals: ['gold'], pa: 'war', all: 1 }); N.filter(i => i !== a && i !== d).forEach(i => put('side', { n: i, v: '', seed: 1 })); put('pick', { w: 'd', v: 'war', seed: 1 }); };
-  return { put, to, war, N, get s() { return s; } };
-}
-const clean = () => { K.undress(); U.sheet = null; U.sel = null; U.tab = 'map'; T.textContent = ''; }, say = (id, t) => { if (!bad.some(x => x.endsWith(t))) bad.push(`${id}：${t}`); };
+const { page, table, done, NAME } = require('./lib'), P = page(), { S, K, St, U, B, T, text, odd, clean } = P, bad = [], cnt = {}, seen = new Set(), game = (...x) => table(P, ...x); let wars = 0, taps = 0, presses = 0;
+const say = (id, t) => { if (!bad.some(x => x.endsWith(t))) bad.push(`${id}：${t}`); };
 /* 輪到 n、正在跟 d 打仗：把每個畫面都看一次 */
 function look(g, n, l, id) {
   const s = g.s, d = l[0]; clean(); const c = K.card(s), body = text(c.b), bar = /<div class="atwar">.*?<\/div>/.exec(c.b); wars++;

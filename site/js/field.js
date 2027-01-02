@@ -54,11 +54,12 @@ function scout(s, n, d) {
 }
 /* 點了去不了、打不到的地方：說為什麼 */
 function whyNot(s, n, k, u) {
-  const g = B.grid(s), d = B.guard(s, k), raw = i => S.nm(s, i), sail = u && u.some(i => s.men[i] && s.men[i].k === 'fl');
-  if (d === n) return B.inHex(s, k).some(i => B.fresh(s, i)) ? '那是你自己的部隊。' : '這裡的部隊這回合動過了，或剛造好。';
+  const g = B.grid(s), d = B.guard(s, k), raw = i => S.nm(s, i), sail = u && u.some(i => s.men[i] && s.men[i].k === 'fl'), us = B.inHex(s, k).filter(i => s.men[i].n === n), gun = u && gunsOnly(s, u), far = '太遠了。黃框的格子，這回合才走得到。';
+  if (us.length && !u) return idle(s, us); if (us.length && !sail) return s.men[u[0]].c === k ? '他們現在就在這一格。' : B.bodies(s, k, n) + u.filter(i => B.POW[s.men[i].k]).length > 3 ? '那一格滿了，最多 3 支。' : far;
+  if (gun && d) return '砲兵群不能自己進攻。旁邊的部隊進攻時，它會幫忙。';
   if (d) { const no = B.raidWhy(s, n, k, St.id); if (no) return no; if (d === 'x') return '旁邊沒有你還能動的部隊，打不到那裡。'; const L = B.lead(s, n, d, u); return { walk: `現在還打不到。再走 ${L.t} 次才到${raw(d)}旁邊。`, mob: `現在還打不到。再走 ${L.t} 次才到${raw(d)}旁邊，路上還有中立守軍。`, sea: `現在還打不到，中間隔著海。要先放航線，還差 ${L.seg} 段。`, pass: `現在還打不到，路上是${raw(L.by)}的地。`, block: `現在還打不到，${raw(L.by)}的部隊擋在路上。`, no: { pir: '海盜擋住了航線，部隊過不去。', fl: '敵人的艦隊擋住了航線，部隊過不去。' }[L.why] || '隔著海，部隊過不去。要先有航線。' }[L.k] || '旁邊沒有你還能動的部隊，打不到那裡。'; }
   if (sail) return g.sea(k) ? '太遠了，艦隊一次走 2 格海。' : '艦隊只能走在海上。'; if (g.sea(k)) return '那是海。部隊要沿著航線，或搭艦隊才能過去。';
-  const no = B.entry(s, n, k); return no || (u ? '太遠了。黃框的格子，這回合才走得到。' : '先點你的部隊，再點要去的地方。');
+  const no = B.entry(s, n, k); return no || (gun && !B.beside(s, n, k) ? '砲兵群不能自己去那裡。要有自己的部隊，或靠著自己的城鎮。' : u ? far : '先點你的部隊，再點要去的地方。');
 }
 
 /* ---------- 放棋子 ---------- */
@@ -83,7 +84,7 @@ const MODE = {
   go(s, o, n) {
     const here = B.inHex(s, o.c).filter(i => s.men[i].n === n && B.fresh(s, i)); o.u = o.u.filter(i => here.includes(i)); if (!here.length) return null; if (!o.u.length) o.u = here.slice(0, 1);
     const sea = B.grid(s).sea(o.c), mv = B.reach(s, n, o.c, o.u), foe = foes(s, n, o.u), gas = o.u.filter(i => s.men[i].k === 'arm').length * B.fuel(s, n), some = Object.keys(mv), free = some.some(c => mv[c].by === 'rail'), cutoff = !sea && B.cut(s, n, o.c);
-    return { n, k: 'mode', back: 1, tag: `${at(s, o.c)}的${sea ? '艦隊' : '部隊'}`, h: some.length || Object.keys(foe).length ? '要去哪裡？' : '現在沒有地方可以去', b: `${here.length > 1 ? `<p class="lab">誰要去？點一下可以取消</p><div class="chips sqs">${map(here.sort((a, b) => ORD.indexOf(s.men[a].k) - ORD.indexOf(s.men[b].k)), i => `<button class="nat${o.u.includes(i) ? ' on' : ''}" data-a="gowith" data-v="${i}" aria-pressed="${o.u.includes(i)}">${S.badge(s.men[i].k, n)}${B.NAME[s.men[i].k]}</button>`)}</div>` : chipsOf(s, here)}
+    return { n, k: 'mode', back: 1, tag: `${at(s, o.c)}的${sea ? '艦隊' : gunsOnly(s, here) ? '砲兵群' : '部隊'}`, h: some.length || Object.keys(foe).length ? '要去哪裡？' : '現在沒有地方可以去', b: `${here.length > 1 ? `<p class="lab">誰要去？點一下可以取消</p><div class="chips sqs">${map(here.sort((a, b) => ORD.indexOf(s.men[a].k) - ORD.indexOf(s.men[b].k)), i => `<button class="nat${o.u.includes(i) ? ' on' : ''}" data-a="gowith" data-v="${i}" aria-pressed="${o.u.includes(i)}">${S.badge(s.men[i].k, n)}${B.NAME[s.men[i].k]}</button>`)}</div>` : chipsOf(s, here)}
       <p class="leg">${some.length ? '<span><i class="mvk"></i>走過去</span>' : ''}${Object.keys(foe).length ? '<span><i class="hitk"></i>進攻</span>' : ''}</p><p class="hint">${some.length || Object.keys(foe).length ? `每支付 1 張小麥${free ? '，沿著自己的鐵路不用付' : ''}。${gas ? `沒有石油，還要付 £${gas}。` : ''}` : ''}${cutoff ? '被敵人包圍了，不能進攻，結算時每支少 1 級。' : ''}</p>`, mv, mark: foe, hit: 'goto', no: k => whyNot(s, n, k, o.u), sel: { h: o.c } };
   },
   /* 桌上和網站不一樣：照桌上的樣子改 */
@@ -95,7 +96,12 @@ const MODE = {
 /* 拿掉：自己的每一段路、每一格部隊、每座要塞 */
 const delCard = (s, n) => { const g = B.grid(s), V = S.verts(s), l = B.ways(s, n, ['rail', 'bridge', 'ship']).map(e => ({ i: 'e' + e, x: g.E[e].x, y: g.E[e].y })).concat(B.towns(s, n).filter(v => s.sites[v].f || B.all(s, n).some(i => s.men[i].v === v)).map(v => ({ i: 'v' + v, x: V[v].x, y: V[v].y }))), h = new Set(B.all(s, n).filter(i => s.men[i].c != null).map(i => s.men[i].c)); h.forEach(c => l.push({ i: 'c' + c, x: g.L[c].x, y: g.L[c].y + .4 })); return { dots: l, on: 'undo1' }; };
 /* 這回合還能動的部隊在哪些格子 */
-const ready = (s, n) => { const o = {}; B.all(s, n).forEach(i => { const u = s.men[i]; if (u.c != null && B.fresh(s, i) && (B.POW[u.k] || u.k === 'fl')) o[u.c] = 1; }); return o; };
+/* 這一支現在叫得動嗎。砲兵群只能去有自己部隊、或靠著自己城鎮的格子（規則在 reach），所以真的走得到別格才算 */
+const stir = (s, i) => { const u = s.men[i]; return u.c != null && B.fresh(s, i) && (!!B.POW[u.k] || u.k === 'fl' || u.k === 'art' && Object.keys(B.reach(s, u.n, u.c, [i])).length > 0); };
+const ready = (s, n) => { const o = {}; B.all(s, n).forEach(i => { if (stir(s, i)) o[s.men[i].c] = 1; }); return o; };
+const gunsOnly = (s, ids) => ids.length > 0 && ids.every(i => s.men[i].k === 'art');
+/* 叫不動的時候，說為什麼 */
+const idle = (s, ids, t) => ids.some(i => s.men[i].k === 'art' && B.fresh(s, i)) ? '砲兵群要跟著部隊走，現在沒有別的地方可以去。' : t || '這裡的部隊這回合動過了，或剛造好。';
 /* 選好的部隊打得到哪些格子 */
 const foes = (s, n, u) => { const o = {}; B.grid(s).L.forEach(h => { const d = B.guard(s, h.k); if (!d || d === n || B.raidWhy(s, n, h.k, St.id)) return; if (B.strike(s, n, h.k).some(x => !u || u.includes(x.i))) o[h.k] = 1; }); return o; };
 function mode(s, o, n) { const f = MODE[o.k]; return f ? f(s, o, n) : undefined; }
@@ -130,10 +136,11 @@ function techs(s, n, can) {
 function onHex(s, k, n, T) {
   if (!on(s)) return null; const ids = B.inHex(s, k), b = [], tip = [], g = B.grid(s), h = ids.length ? s.men[ids[0]].n : null, own = h === n && n, d = B.guard(s, k);
   const body = `${ids.length ? `<p class="lab">${own ? '你的部隊' : `${nm(s, h)}的部隊`}${strong(s, ids) ? `，戰力 ${strong(s, ids)}` : ''}</p>${chipsOf(s, ids)}` : ''}${s.dig[k] ? '<p class="hint">這裡有戰壕，防守 +1。</p>' : ''}${s.pir === k ? '<p class="hint">海盜停在這裡，旁邊的航線不能用。</p>' : ''}${s.dead[k] ? '<p class="hint">這裡被原子武器炸過，永遠不再產出。</p>' : s.bomb[k] >= s.round ? '<p class="hint">這裡被轟炸了，下回合才會恢復。</p>' : ''}`;
-  if (own && ids.some(i => (B.POW[s.men[i].k] || s.men[i].k === 'fl') && B.fresh(s, i))) b.push(big('march', k, g.sea(k) ? '叫這支艦隊行動' : '叫這裡的部隊行動', '走路或進攻', '', !T)); else if (own && T) tip.push('這裡的部隊這回合動過了，或剛造好。');
+  const up = own ? ids.filter(i => stir(s, i)) : [], gun = gunsOnly(s, up);
+  if (up.length) b.push(big('march', k, g.sea(k) ? '叫這支艦隊行動' : gun ? '叫砲兵群行動' : '叫這裡的部隊行動', gun ? '走路' : '走路或進攻', '', !T)); else if (own && T) tip.push(idle(s, ids));
   if (n && d && d !== n) { const no = B.raidWhy(s, n, k, St.id), x = S.enemies(s, n, d); if (!no) { const can = B.strike(s, n, k).length; b.push(big('assault', k, d === 'x' ? '打這裡的中立守軍' : `進攻${nm(s, d)}`, d === 'x' ? `戰力 ${S.guardAt(s, k)}，清掉才會產出` : '', 'war', !T || !can)); if (T && !can) tip.push(g.sea(k) ? '附近沒有你還能動的艦隊。' : esc(whyNot(s, n, k))); } else if (d === 'x' || x) tip.push(esc(no)); }
   if (n && T && !d && g.land(k) && S.holder(s, k) !== n && S.keepers(s, k, n).some(i => S.enemies(s, n, i))) {
-    const from = Object.keys(ready(s, n)).find(c => B.reach(s, n, +c, B.inHex(s, +c).filter(i => s.men[i].n === n && B.fresh(s, i)).slice(0, 1))[k]); if (from != null) b.push(big('march', +from, '派部隊走進去', '沒有人守，走進去就佔領', 'war')); else tip.push(esc(B.entry(s, n, k)) || '沒有人守，走進去就佔領。你的部隊現在還走不到。');
+    const from = Object.keys(ready(s, n)).find(c => { const i = B.inHex(s, +c).find(i => s.men[i].n === n && B.POW[s.men[i].k] && B.fresh(s, i)); return i && B.reach(s, n, +c, [i])[k]; }); if (from != null) b.push(big('march', +from, '派部隊走進去', '沒有人守，走進去就佔領', 'war')); else tip.push(esc(B.entry(s, n, k)) || '沒有人守，走進去就佔領。你的部隊現在還走不到。');
   }
   if (n && T) { if (B.bombs(s, n).includes(k)) b.push(big('raze', k, '派空軍轟炸', `下回合不產出${B.fuel(s, n) ? `，付 £${B.fuel(s, n)}` : ''}`, 'war')); B.booms(s, n).filter(e => g.E[e].h.includes(k)).forEach(e => b.push(big('boom', e, '炸掉旁邊的橋', `${nm(s, s.way[e].n)}的橋`, 'war'))); }
   return { body, b, tip, h };
@@ -182,7 +189,7 @@ Object.assign(A, {
   upone(i) { const s = St.state, n = me(s), t = B.toll(s, n, 'up'); act('lay', { n, k: 'up', i }); undress(); toast(`${DONE.up}${owed(t)}`); K.paint(); },
   auto4(v) { act('auto4', { n: v }); K.paint(); }, again4(v) { act('auto4', { n: v, re: 1 }); K.paint(); },
   /* 軍隊 */
-  army() { const s = St.state, n = me(s); if (!B.all(s, n).length) return toast('你還沒有部隊。按「蓋東西」的「士兵」造一支。'); if (!left(s, n)) return toast('部隊這回合都動過了，或剛造好。'); undress(); U.mode = { k: 'army', n }; U.tab = 'map'; K.paint(); K.show(1); },
+  army() { const s = St.state, n = me(s); if (!B.all(s, n).length) return toast('你還沒有部隊。按「蓋東西」的「士兵」造一支。'); if (!left(s, n)) return toast(idle(s, B.all(s, n), '部隊這回合都動過了，或剛造好。')); undress(); U.mode = { k: 'army', n }; U.tab = 'map'; K.paint(); K.show(1); },
   /* 軍隊模式點一格：自己的部隊就選它，打得到的敵人就直接進攻 */
   muster(k) { return ready(St.state, me(St.state))[k] ? A.march(k) : A.assault(k); },
   /* 紅條上的按鈕：直接帶到下一步 */
